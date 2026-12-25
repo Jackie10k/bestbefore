@@ -5,7 +5,7 @@ import https from "node:https";
 import { PassThrough } from "node:stream";
 import { after, before, test } from "node:test";
 import { pageText, readLink, tiktokData } from "./read-link.js";
-import { addDays, arrange, calendarFile, checkDeadline, checkLink, daysLeft, eatFirst, googleLink, isDate, latestThaw, matchFridge, matchShelf, SLOT, stage, thaw } from "./rules.js";
+import { addDays, arrange, calendarFile, checkDeadline, checkLink, daysLeft, eatFirst, googleLink, isDate, latestThaw, matchFridge, matchShelf, refresh, SLOT, stage, thaw } from "./rules.js";
 import { createApp } from "./server.js";
 
 const today = "2026-12-24";
@@ -77,6 +77,14 @@ test("reminders come at 9 in the morning, a week before and the day before", () 
   assert.equal(late.recur, undefined);
   assert.equal(google("2027-01-04").dates, "20270105T090000/20270105T093000"); // due tomorrow
   assert.equal(google("2026-12-25", { ...item, frozen: "2027-02-01", firstStep: "Play" }, true).text, "Back from the freezer: Chess & Go");
+});
+
+test("what another tab saved is taken in, and nothing here is lost", () => {
+  const [same, changed, gone] = [{ id: "1", list: {} }, { id: "2", title: "Old", back: true }, { id: "3" }];
+  const { list } = same;
+  const items = refresh([same, changed, gone], [{ id: "1", list: {} }, { id: "2", title: "New" }, { id: "4" }]);
+  assert.deepEqual(items, [{ id: "1", list: {} }, { id: "2", title: "New" }, { id: "4" }]);
+  assert.ok(items[0] === same && same.list === list && items[1] === changed); // an open card still points at them
 });
 
 test("the freezer gives things back on the day, and never keeps one past its deadline", () => {

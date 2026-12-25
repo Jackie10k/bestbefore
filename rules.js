@@ -97,6 +97,18 @@ export const addDays = (date, days) => new Date(Date.parse(date) + days * DAY).t
 // The last day it can come back: the day before its deadline. There's no limit without a deadline, or once that has passed.
 export const latestThaw = (item, today) => (item.deadline && daysLeft(item, today) >= 0 ? addDays(item.deadline.date, -1) : "9999-12-31");
 
+// Takes in what another tab saved. Things that are still here stay the same objects, because an open card or a web search points at them.
+export function refresh(items, saved) {
+  const here = new Map(items.map((item) => [item.id, item]));
+  return saved.map((item) => {
+    const old = here.get(item.id);
+    if (!old) return item;
+    if (JSON.stringify(old) === JSON.stringify(item)) return old;
+    for (const key in old) delete old[key];
+    return Object.assign(old, item);
+  });
+}
+
 // Takes out whatever is ready, or due by tomorrow. Frozen things don't get older, so they come back fresh. Says whether anything changed.
 export function thaw(items, today) {
   const ready = items.filter((item) => item.frozen && (item.frozen <= today || latestThaw(item, today) <= today));

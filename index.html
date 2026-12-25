@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>bestbefore</title>
 <meta name="description" content="A kitchen of fridges for the links, posts and videos you save, sorted by AI so they don't go off before you use them.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='6' y='1.5' width='20' height='28' rx='3.5' fill='%23e9edf0' stroke='%23373b42' stroke-width='2.5'/%3E%3Cpath d='M6 11.5H26M11 5.5V8.5M11 15V20' stroke='%23373b42' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='19.5' cy='22.5' r='4.5' fill='%233f9b46'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/kitchen.css">
 <style>
   :root { --ink: #1c1d20; --soft: #5d5f66; --inside: #ececef; --warn: #9c2b0c; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); }
@@ -121,6 +122,8 @@
   #tools { position: fixed; z-index: 4; inset: 16px 20px auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; pointer-events: none; }
   #tools > * { pointer-events: auto; }
   #tools .plain { padding: 10px 18px; border: 0; border-radius: 99px; background: #fff; box-shadow: 0 2px 10px #0003, 0 0 0 1px #00000014; }
+  #hello { position: fixed; z-index: 3; left: 50%; bottom: 16px; translate: -50% 0; width: max-content; max-width: min(100% - 24px, 760px); padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 18px; text-align: center; background: #fffdf4; border-radius: 12px; box-shadow: 0 2px 10px #0004; }
+  #hello p { flex: 1 1 280px; }
   #notice { order: 1; width: 100%; padding: 10px; border-radius: 10px; background: #fff; color: var(--warn); font-weight: 700; }
 
   .add { display: grid; gap: 12px; }
@@ -162,6 +165,8 @@
   @media (max-width: 640px) {
     #tools { inset: 13px 12px auto; justify-content: space-between; }
     #tools .plain { font-size: .92rem; padding: 10px 15px; }
+    #hello { bottom: 8px; padding: 9px 12px; gap: 8px; font-size: .85rem; }
+    #hello .plain { padding: 6px 14px; }
   }
   @media (max-width: 350px) { #tools .plain { font-size: .76rem; padding: 10px 9px; } }
   @media (prefers-reduced-motion: no-preference) {
@@ -238,6 +243,10 @@
           <g fill="#fff"><path d="M18 76H282V82H18Z"/><path d="M18 210H282V216H18Z"/><path d="M18 350H282V356H18Z"/></g>
         </svg></template>
 
+<section id="hello" aria-label="What this is" hidden>
+  <p>Save links, videos and posts. AI sorts them into fridges, and they go mouldy near their deadline.</p>
+  <button type="button" class="plain">Fill the fridges with examples</button>
+</section>
 <dialog id="adder" aria-labelledby="adderTitle">
   <button type="button" class="x" aria-label="Close">✕</button>
   <form class="add" id="add">
@@ -280,7 +289,7 @@
 </dialog>
 
 <script type="module">
-import { addDays, arrange, calendarFile, daysBetween, daysLeft, eatFirst, firstDeadline, googleLink, isDate, latestThaw, matchFridge, matchShelf, MAX_FRIDGES, stage, thaw } from "./rules.js";
+import { addDays, arrange, calendarFile, daysBetween, daysLeft, eatFirst, firstDeadline, googleLink, isDate, latestThaw, matchFridge, matchShelf, MAX_FRIDGES, refresh, stage, thaw } from "./rules.js";
 import { COOLERS, doors, el, LOOKS, MATCH, scene } from "./kitchen.js";
 
 const $ = (id) => document.getElementById(id);
@@ -364,7 +373,11 @@ function render() {
   if (opened !== null) fillShelves();
   if ($("list").open) fillList();
   $("clear").hidden = !items.some((item) => item.example);
+  sayHello();
 }
+// Tells a new visitor what this is, until there's something in a fridge.
+const sayHello = () => { $("hello").hidden = items.length > 0 || opened !== null || moving; };
+$("hello").querySelector("button").onclick = () => { addExamples(); kitchen().querySelector(":scope > .ktower .kcase").focus(); };
 
 // The sticky notes on the closed doors: deadlines in the next week, soonest first, and things just back from the freezer.
 // Only something due today or tomorrow goes above those.
@@ -906,6 +919,7 @@ function showTools() {
   $("shut").hidden = opened === null;
   $("shut").textContent = `Close the ${cold ? "freezer" : "fridge"}`;
   $("paint").hidden = opened !== null;
+  sayHello();
 }
 
 async function travel(opening) {
@@ -1021,6 +1035,22 @@ else render();
 // A page left open overnight starts again when you come back to it, so the days are right and the freezer is checked.
 const started = now();
 addEventListener("visibilitychange", () => { if (!document.hidden && now() !== started && !document.querySelector("dialog[open]")) location.reload(); });
+
+// Another tab saved something. Without taking it in, the next save here would wipe it out.
+addEventListener("storage", ({ key }) => {
+  if (key === STORE) {
+    items = refresh(items, read(STORE, []));
+    render();
+  }
+  if (key === `${STORE}-kitchen`) {
+    const inside = home.fridges[opened];
+    Object.assign(home, read(key, {}));
+    const at = home.fridges.indexOf(inside);
+    if (opened !== null) opened = at < 0 ? Math.min(opened, home.fridges.length - 1) : at;
+    $("picks").replaceChildren();
+    redraw();
+  }
+});
 
 // Made-up examples, so the fridges can be tried without using the AI.
 function addExamples() {
