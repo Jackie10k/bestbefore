@@ -4,6 +4,14 @@ A kitchen of fridges for the things you save. Paste a link or a caption, or add 
 
 **The problem:** students save useful videos and posts about hackathons, competitions and skills, then forget them until the deadline has passed.
 
+![An open fridge with three shelves: summer programs, math competitions and math skills. A carton that is due tomorrow has gone mouldy and says Eat first.](pictures/fridge.jpg)
+
+| The kitchen, with notes for what is due soon | One saved page, with its deadlines and reminders |
+|---|---|
+| ![Three closed fridges called School, AI and Tech, with sticky notes counting down to deadlines.](pictures/kitchen.jpg) | ![A card for a page of math contests: the sign-up date with the words it came from, a Remind me button, and each contest in a list.](pictures/card.jpg) |
+
+The pictures show 14 real links the app sorted, as they look on 30 December 2026.
+
 ## How it works
 
 1. The server reads the page behind the link. If a site doesn't allow that, you paste the caption, or add a screenshot or the video. For a TikTok link, that is its caption, the words on the screen and the subtitles. For a video you add yourself, your browser takes 8 still pictures from it and sends only those.
