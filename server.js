@@ -30,6 +30,7 @@ const Found = z.object({
     title: z.string(),
     find: z.enum(["deadline", "link", "names", "nothing"]),
     items: z.array(z.object({ name: z.string(), link: z.string().nullable(), deadline: Day })),
+    more: z.boolean(),
   }).nullable(),
   signup: Day,
   end: Day,
@@ -49,7 +50,7 @@ const PROMPT = `You sort things a student saved (videos, posts, websites, screen
 - "facts": up to 4 details that help the student decide, such as who can enter, prize, cost, team size, or what a tool needs. Labels are 1 to 3 words. Don't repeat the signup and end days here.
 - "signup": the last day to sign up, register or apply. If no such day is stated, use the day it starts, but only if that day hasn't passed yet. Otherwise null.
 - "end": the last day to submit or hand in the work. If no such day is stated, use the last day it runs. Otherwise null.
-- "list": when it's a round-up, ranking or recommendation of several separate things, such as competitions, repos, apps, books or tips, every one of them in the order given. Null when it's about one thing. The tracks, prizes, rules or features of one competition or app are parts of it, not a list.
+- "list": when it's a round-up, ranking or recommendation of several separate things, such as competitions, repos, apps, books or tips, every one of them in the order given, up to 25. If there are more, keep the 25 with the soonest days that haven't passed, or the first 25 if they have no days, and set "more" to true. Null when it's about one thing. The tracks, prizes, rules or features of one competition or app are parts of it, not a list.
   - "title": what they are, 1 to 3 words, such as "Math competitions", "Repos" or "Study tips".
   - "find": "deadline" for things you sign up for or enter, "link" for things with a page of their own such as repos, apps and books, "nothing" for things like tips and steps. But use "names" when they are real products, repos or competitions that it only describes, such as "this one replaces Zapier", and never names.
   - "name": its usual short name, or a tip in at most 12 words. If it never says the name, describe the thing instead with the details that set it apart, in at most 12 words, and don't work out what it could be. "link": its own web address, only if that is written out, otherwise null. "deadline": its own last day to sign up, or null if that isn't stated.

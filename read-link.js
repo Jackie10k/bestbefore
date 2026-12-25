@@ -134,6 +134,8 @@ export async function readLink(link) {
     // The subtitles are extra, so the rest still counts when they can't be read.
     const spoken = subtitles && await open(subtitles).then((file) => (file.status === 200 ? spokenWords(file.body) : ""), () => "");
     const text = [caption && `TikTok video caption: ${caption}`, screen && `Words on the screen:\n${screen}`, spoken && `What is said, from automatic subtitles: ${spoken}`].filter(Boolean).join("\n\n");
+    // Its bot check comes instead of the video when one address asks for many in a few minutes. Asking again only makes that last longer.
+    if (!text && page.body.includes("SlardarWAF")) throw new LinkError(`TikTok isn't showing videos to this app right now, because it asked for too many. Try again in a few minutes. ${PASTE_INSTEAD}`);
     if (!text) throw new LinkError(`TikTok didn't share that caption. ${PASTE_INSTEAD}`);
     return text;
   }

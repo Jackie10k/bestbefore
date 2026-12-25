@@ -104,9 +104,15 @@ export function thaw(items, today) {
   return ready.length > 0;
 }
 
+// A closed website can't remind anyone, so the student's own calendar does it, at 9 in the morning.
 // `thawing` makes a reminder for the day it leaves the freezer, not for its deadline.
+const about = (item, thawing) => (thawing ? { date: item.frozen, quote: item.firstStep } : item.deadline);
+
+// The day before, a week before, and on the day. Outlook only keeps the first one.
+const ALARMS = ["-PT15H", "-P6DT15H", "PT9H"];
+
 export function calendarFile(item, thawing = false) {
-  const { date, quote } = thawing ? { date: item.frozen, quote: item.firstStep } : item.deadline;
+  const { date, quote } = about(item, thawing);
   const safe = (text) => text.replace(/[\\;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
   return [
     "BEGIN:VCALENDAR",
@@ -118,15 +124,27 @@ export function calendarFile(item, thawing = false) {
     `DTSTART;VALUE=DATE:${date.replaceAll("-", "")}`,
     `SUMMARY:${safe(`${thawing ? "Back from the freezer" : "Deadline"}: ${item.title}`)}`,
     `DESCRIPTION:${safe([quote, item.link].filter(Boolean).join("\n"))}`,
-    "BEGIN:VALARM",
-    "ACTION:DISPLAY",
-    `DESCRIPTION:${safe(item.title)}`,
-    `TRIGGER:${thawing ? "PT9H" : "-P1D"}`,
-    "END:VALARM",
+    ...(thawing ? ["PT9H"] : ALARMS).flatMap((at) => ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${safe(item.title)}`, `TRIGGER:${at}`, "END:VALARM"]),
     "END:VEVENT",
     "END:VCALENDAR",
     "",
   ].join("\r\n");
+}
+
+// Google Calendar can drop the alarms in a file, so there the entry itself is at 9 in the morning: a week before and the day before.
+export function googleLink(item, today, thawing = false) {
+  const { date, quote } = about(item, thawing);
+  const week = addDays(date, -7), before = addDays(date, -1);
+  const day = thawing ? date : [week, before].find((early) => early > today) ?? date;
+  const at = day.replaceAll("-", "");
+  const due = new Date(date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({
+    action: "TEMPLATE",
+    text: `${thawing ? "Back from the freezer" : `Deadline ${due}`}: ${item.title}`,
+    dates: `${at}T090000/${at}T093000`,
+    details: [quote, item.link].filter(Boolean).join("\n").slice(0, 600),
+    ...(day === week && !thawing && { recur: "RRULE:FREQ=DAILY;INTERVAL=6;COUNT=2" }),
+  })}`;
 }
 
 // Food is measured in units. The tallest is 17.4 units, and the widest, with its gap, takes up SLOT.

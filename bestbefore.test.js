@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import https from "node:https";
+import { PassThrough } from "node:stream";
 import { after, before, test } from "node:test";
 import { pageText, readLink, tiktokData } from "./read-link.js";
-import { addDays, arrange, calendarFile, checkDeadline, checkLink, daysLeft, eatFirst, isDate, latestThaw, matchFridge, matchShelf, SLOT, stage, thaw } from "./rules.js";
+import { addDays, arrange, calendarFile, checkDeadline, checkLink, daysLeft, eatFirst, googleLink, isDate, latestThaw, matchFridge, matchShelf, SLOT, stage, thaw } from "./rules.js";
 import { createApp } from "./server.js";
 
 const today = "2026-12-24";
@@ -63,6 +65,20 @@ test("shelves are reused whatever the capitals, and calendar text is escaped", (
   assert.match(file, /DTSTART;VALUE=DATE:20261227\r\nSUMMARY:Deadline: A\\, B\\; C\r\nDESCRIPTION:x\\ny\r\n/);
 });
 
+test("reminders come at 9 in the morning, a week before and the day before", () => {
+  const item = { id: "1", title: "Chess & Go", link: "https://a.com/x", deadline: { date: "2027-01-05", quote: "by Jan 5" } };
+  assert.deepEqual(calendarFile(item).match(/TRIGGER:.*/g), ["TRIGGER:-PT15H", "TRIGGER:-P6DT15H", "TRIGGER:PT9H"]);
+  const google = (today, thing = item, thawing) => Object.fromEntries(new URL(googleLink(thing, today, thawing)).searchParams);
+  assert.deepEqual(google("2026-12-25"), {
+    action: "TEMPLATE", text: "Deadline 5 Jan: Chess & Go", dates: "20261229T090000/20261229T093000", details: "by Jan 5\nhttps://a.com/x", recur: "RRULE:FREQ=DAILY;INTERVAL=6;COUNT=2",
+  });
+  const late = google("2026-12-29"); // too late for the first one
+  assert.equal(late.dates, "20270104T090000/20270104T093000");
+  assert.equal(late.recur, undefined);
+  assert.equal(google("2027-01-04").dates, "20270105T090000/20270105T093000"); // due tomorrow
+  assert.equal(google("2026-12-25", { ...item, frozen: "2027-02-01", firstStep: "Play" }, true).text, "Back from the freezer: Chess & Go");
+});
+
 test("the freezer gives things back on the day, and never keeps one past its deadline", () => {
   const today = "2026-12-25";
   const frozen = (until, due) => ({ kind: "tool", saved: "2026-10-01", frozen: until, deadline: due ? { date: due } : null });
@@ -88,6 +104,17 @@ test("page text keeps what people see and drops code", () => {
     <style>p{}</style><script>if (a<b) steal()</script><p>Due <b>Dec 27</b>, 2026</p><li>Free</li>
     <script>var x={"shortDescription":"Line \\"one\\"\\nLine two"}</script>`);
   assert.equal(text, `Big & Bold\nIt's on\nDue Dec 27, 2026\nFree\nLine "one"\nLine two`);
+});
+
+test("when TikTok sends its bot check, the app says so and doesn't ask again", async (t) => {
+  const get = t.mock.method(https, "get", (url, options, done) => {
+    const res = Object.assign(new PassThrough(), { statusCode: 200, headers: {} });
+    done(res);
+    res.end('{"slardarClient": "SlardarWAF"}');
+    return new PassThrough();
+  });
+  await assert.rejects(readLink("https://www.tiktok.com/@a/video/1"), /too many. Try again in a few minutes/);
+  assert.equal(get.mock.callCount(), 1);
 });
 
 test("a TikTok gives its caption, the words on the screen and its English subtitles", () => {

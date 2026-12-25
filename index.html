@@ -138,6 +138,7 @@
   [role=status]:empty { display: none; }
   .bad { color: var(--warn); font-weight: 700; }
   #listItems { display: grid; gap: 8px; margin-top: 14px; }
+  li .plain { padding: 2px 10px; margin-left: 8px; font-size: .82rem; }
   #listItems .plain { display: flex; justify-content: space-between; gap: 14px; text-align: left; overflow-wrap: anywhere; }
   #listItems .plain span { flex: none; font-weight: 400; }
   #clear, #listRename { margin-top: 14px; }
@@ -259,6 +260,15 @@
   <button type="button" class="plain" id="listRename">Rename this shelf</button>
 </dialog>
 <dialog id="item" aria-labelledby="itemTitle"></dialog>
+<dialog id="which" aria-labelledby="whichTitle">
+  <button type="button" class="x" aria-label="Close">✕</button>
+  <h2 id="whichTitle">Which calendar do you use?</h2>
+  <p class="hint">Your calendar can remind you even when this site is closed. You only pick once.</p>
+  <div class="row actions">
+    <button type="button" class="main" value="google">Google Calendar</button>
+    <button type="button" class="plain" value="file">Apple, Outlook or another</button>
+  </div>
+</dialog>
 <dialog id="namer" aria-labelledby="nameLabel">
   <button type="button" class="x" aria-label="Close">✕</button>
   <form class="add" id="nameForm">
@@ -270,7 +280,7 @@
 </dialog>
 
 <script type="module">
-import { addDays, arrange, calendarFile, daysBetween, daysLeft, eatFirst, firstDeadline, isDate, latestThaw, matchFridge, matchShelf, MAX_FRIDGES, stage, thaw } from "./rules.js";
+import { addDays, arrange, calendarFile, daysBetween, daysLeft, eatFirst, firstDeadline, googleLink, isDate, latestThaw, matchFridge, matchShelf, MAX_FRIDGES, stage, thaw } from "./rules.js";
 import { COOLERS, doors, el, LOOKS, MATCH, scene } from "./kitchen.js";
 
 const $ = (id) => document.getElementById(id);
@@ -305,6 +315,8 @@ let items = read(STORE, []);
 for (const item of items) item.fridge = matchFridge(item.fridge ?? (item.kind === "skill" ? "School" : "Tech"), home.fridges);
 // Lists could only hold competitions at first.
 for (const item of items) if (item.competitions?.length) item.list ??= { title: "Competitions", find: "deadline", items: item.competitions };
+// A list moves on to its next deadline when the first one has passed.
+for (const item of items) if (item.deadline?.name && item.deadline.date < now()) item.deadline = firstDeadline(item.list.items, now()) ?? item.deadline;
 
 function save() {
   thaw(items, now());
@@ -431,10 +443,34 @@ function fillList() {
     : [el("p", { textContent: listed.empty })]));
 }
 
-function calendar(item, thawing) {
-  const url = URL.createObjectURL(new Blob([calendarFile(item, thawing)], { type: "text/calendar" }));
-  el("a", { href: url, download: thawing ? "reminder.ics" : "deadline.ics" }).click();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+// Sends a reminder to your calendar, and asks which one you use the first time.
+let waiting;
+function remind(thing, thawing = false, done = () => {}) {
+  if (!home.calendar) {
+    waiting = () => remind(thing, thawing, done);
+    return $("which").showModal();
+  }
+  if (home.calendar === "google") el("a", { href: googleLink(thing, now(), thawing), target: "_blank", rel: "noopener noreferrer" }).click();
+  else {
+    const url = URL.createObjectURL(new Blob([calendarFile(thing, thawing)], { type: "text/calendar" }));
+    el("a", { href: url, download: "reminder.ics" }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+  done();
+}
+for (const button of $("which").querySelectorAll("[value]")) button.onclick = () => {
+  home.calendar = button.value;
+  saveHome();
+  $("which").close();
+  waiting();
+};
+const canRemind = ({ deadline }) => deadline && !deadline.warning && deadline.date > now();
+
+// The thing the countdown is for, which can be one bullet of a list. `reminded` is kept on it, with the day it was for.
+const counted = (item) => item.list?.items.find((one) => one.name === item.deadline?.name && one.deadline?.date === item.deadline.date) ?? item;
+function remindOf(item, one = counted(item)) {
+  const thing = one === item ? item : { id: `${item.id}-${item.list.items.indexOf(one)}`, title: one.name, link: one.link || item.link, deadline: one.deadline };
+  remind(thing, false, () => { one.reminded = one.deadline.date; save(); open(item); });
 }
 
 // The part of the pop-up about the freezer: when it comes back, or a choice of days.
@@ -444,8 +480,8 @@ function freezer(item, change) {
   const freeze = (date) => { item.frozen = date; change(); };
   if (item.frozen) {
     return el("div", { className: "date", id: "freezer" }, el("strong", { textContent: `In the freezer until ${showDate(item.frozen)}` }),
-      el("p", { textContent: `Then it comes back with a note on the ${item.fridge} fridge. For a reminder on your phone too, add it to your calendar.` }),
-      el("div", { className: "row" }, button("Add to calendar", () => calendar(item, true)), button("Take it out now", () => { item.saved = today; freeze(null); })));
+      el("p", { textContent: `Then it comes back with a note on the ${item.fridge} fridge. For a reminder when this site is closed, add it to your calendar.` }),
+      el("div", { className: "row" }, button("Remind me", () => remind(item, true)), button("Take it out now", () => { item.saved = today; freeze(null); })));
   }
   if (latest <= today) {
     return el("div", { className: "date check", id: "freezer" }, el("strong", { textContent: "This one can't wait" }), el("p", { textContent: `It's due ${untilDue(item).toLowerCase()}, so it has to stay in the fridge.` }));
@@ -480,6 +516,7 @@ function bullets(item) {
   };
   const parts = [el("h3", { textContent: title }), el("ul", {}, ...all.map((one) => el("li", {},
     ["names", "nothing"].includes(find) ? one.name : el("b", { textContent: one.name }), note(one), one.guess && el("b", { textContent: one.guess }),
+    items.includes(item) && canRemind(one) && one !== counted(item) && el("button", { type: "button", className: "plain", textContent: one.reminded === one.deadline.date ? "Remind me again" : "Remind me", ariaLabel: `Remind me about ${one.name}`, onclick: () => remindOf(item, one) }),
     one.link && el("a", { href: one.link, target: "_blank", rel: "noopener noreferrer", textContent: one.link.replace(/^https?:\/\/(www\.)?|\/$/g, "") }))))];
   // Things that were never searched for go first. The server takes ten at a time.
   const todo = find === "nothing" ? [] : all.filter((one) => !one[missing]).sort((a, b) => Boolean(a.searched) - Boolean(b.searched)).slice(0, 10);
@@ -503,6 +540,7 @@ function bullets(item) {
     if ($("findSays")) $("findSays").textContent = problem;
     ($("find") ?? $("item").querySelector(".x")).focus();
   };
+  if (item.list.more) parts.push(el("p", { className: "hint", textContent: "It lists more than this. Open the link to see the rest." }));
   if (find === "names") parts.push(el("p", { className: "hint", textContent: "It never says their names, so a search can only find the best match, which could be wrong. If the video shows the names, save the video and put that in instead." }));
   if (todo.length) {
     const busy = searching.has(item);
@@ -510,6 +548,18 @@ function bullets(item) {
       el("span", { id: "findSays", role: "status", textContent: busy ? "Searching the web…" : "" })));
   }
   return parts;
+}
+
+// What the card says about its reminder.
+function reminder(item) {
+  const sent = counted(item).reminded === item.deadline.date;
+  const says = !sent ? "Works even when this site is closed."
+    : home.calendar === "google" ? "Google Calendar opened. Press Save there to keep the reminder."
+    : "A reminder file was downloaded. Open it to add it to your calendar.";
+  return el("div", { className: "row", id: "remind" },
+    el("button", { type: "button", className: sent ? "plain" : "main", textContent: sent ? "Remind me again" : "Remind me", onclick: () => remindOf(item) }),
+    sent && el("button", { type: "button", className: "plain", textContent: "Use another calendar", onclick: () => { delete home.calendar; remindOf(item); } }),
+    el("p", { className: "hint", role: "status", textContent: says }));
 }
 
 function open(item, freezing = false) {
@@ -549,10 +599,8 @@ function open(item, freezing = false) {
       }),
       el("div", { className: "row" },
         el("label", { htmlFor: "date", textContent: "Date" }), input,
-        el("button", { type: "button", className: "plain", textContent: warning ? "Date is right" : "Save date", onclick: keep }),
-        date && !draft && el("button", {
-          type: "button", className: "plain", textContent: "Add to calendar", onclick: () => calendar(item, false),
-        }))));
+        el("button", { type: "button", className: "plain", textContent: warning ? "Date is right" : "Save date", onclick: keep })),
+      !draft && canRemind(item) && reminder(item)));
   }
 
   if (!draft && item.facts.length) parts.push(el("dl", {}, ...item.facts.flatMap(({ label, value }) => [el("dt", { textContent: label }), el("dd", { textContent: value })])));
@@ -584,21 +632,21 @@ function open(item, freezing = false) {
   };
   const place = el("div", { className: `row ${draft ? "" : "actions"}` }, el("label", { htmlFor: "fridge", textContent: "Fridge" }), fridge, el("label", { htmlFor: "shelf", textContent: "Shelf" }), shelf);
   if (draft) {
+    const putIn = () => {
+      items.push(item);
+      emptyForm();
+      change();
+      box.scrollTop = 0;
+      $(`tub-${item.id}`)?.classList.add("new"); // it can be behind "+3 more" on a busy shelf
+    };
+    const nudge = canRemind(item);
     parts.push(
       el("div", { className: "date", id: "where" },
         el("strong", { textContent: `Put it in the ${item.fridge} fridge, on ${known ? "the" : "a new"} ${item.shelf} shelf?` }),
         el("p", { className: "hint", textContent: "Not the right place? Pick another one." }), place),
       el("div", { className: "row actions" },
-        el("button", {
-          type: "button", className: "main", textContent: "Put it in", autofocus: true,
-          onclick: () => {
-            items.push(item);
-            emptyForm();
-            change();
-            box.scrollTop = 0;
-            $(`tub-${item.id}`)?.classList.add("new"); // it can be behind "+3 more" on a busy shelf
-          },
-        }),
+        nudge && el("button", { type: "button", className: "main", textContent: "Put it in and remind me", autofocus: true, onclick: () => { putIn(); remindOf(item); } }),
+        el("button", { type: "button", className: nudge ? "plain" : "main", textContent: nudge ? "Just put it in" : "Put it in", autofocus: !nudge, onclick: putIn }),
         el("button", { type: "button", className: "plain", textContent: "Don't save it", onclick: () => { emptyForm(); box.close(); } })),
     );
   } else parts.push(
@@ -748,7 +796,7 @@ $("nameForm").onsubmit = (event) => {
 
 const add = () => $("adder").showModal();
 $("addTop").onclick = add;
-for (const id of ["adder", "list", "namer"]) $(id).querySelector(".x").onclick = () => $(id).close();
+for (const id of ["adder", "list", "namer", "which"]) $(id).querySelector(".x").onclick = () => $(id).close();
 $("clear").onclick = () => { items = items.filter((item) => !item.example); $("adder").close(); save(); };
 
 const kitchen = () => $("kitchen").firstElementChild;
