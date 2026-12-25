@@ -1,0 +1,120 @@
+/* The kitchens, the closed fridges and the picker. Each look only sets materials here; kitchen.js draws its decorations. */
+#kitchen { position: fixed; inset: 0; overflow: clip; background: #222; }
+.k { position: absolute; inset: 0; overflow: clip; transform-origin: 0 0; background: var(--wall); color: var(--name); }
+.k svg.decor { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.k::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--mood, none); }
+.kwash { position: absolute; left: var(--tx); width: var(--tw); bottom: calc(var(--floor) + var(--th)); height: 150px; background: radial-gradient(closest-side at 50% 100%, var(--glow), #0000); opacity: var(--wash, .5); }
+.kfloor { position: absolute; inset: auto 0 0; height: var(--floor); overflow: hidden; background: var(--floorbase); }
+.kfloor i { position: absolute; left: -60%; right: -60%; top: 0; height: 130%; transform-origin: 50% 0; transform: perspective(calc(var(--floor) * 1.6)) rotateX(70deg); background: var(--floorart); }
+.kfloor::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#000a, #0003 12%, #0000 38%), var(--shine, none); }
+.kmirror { position: absolute; inset: auto 0 0; height: var(--floor); overflow: hidden; pointer-events: none; opacity: var(--mirror, 0); -webkit-mask: linear-gradient(#000, #0000 88%); mask: linear-gradient(#000, #0000 88%); }
+.kmirror .ktower, .kmirror .kside { bottom: auto; top: 0; transform: scaleY(-1); } .kmirror .kside.r { transform: scale(-1); }
+.kside { position: absolute; bottom: var(--floor); height: var(--th); width: calc(var(--tx) + 1px); display: flex; flex-direction: column; }
+.kside.r { right: 0; transform: scaleX(-1); }
+.kup { height: 33%; background: linear-gradient(90deg, #0000 calc(50% - 1px), var(--seam) 0 calc(50% + 1px), #0000 0), var(--wood); box-shadow: 0 3px 8px #0007; z-index: 1; }
+.ksplash { flex: 1; background: linear-gradient(var(--glow), #0000 55%), var(--splash, var(--stone)); }
+.ktop { height: 11px; background: linear-gradient(#ffffff80, #0000 40%, #0003), var(--stone); box-shadow: 0 4px 7px #0006; z-index: 1; }
+.kbase { height: 37%; background: linear-gradient(#0005, #0000 12%, #0000 93%, #0d0c0b 0), linear-gradient(90deg, #0000 calc(50% - 1px), var(--seam) 0 calc(50% + 1px), #0000 0), var(--wood); }
+.ktower { position: absolute; left: var(--tx); bottom: var(--floor); width: var(--tw); height: var(--th); box-sizing: border-box; padding: var(--post) var(--post) 0; display: grid; grid-template-columns: repeat(var(--cols), var(--fw)); gap: var(--post); align-content: start; background: linear-gradient(90deg, #0004, #0000 3% 97%, #0004), var(--wood); box-shadow: 0 0 26px #0007; }
+.kcap { position: relative; height: var(--cap); display: grid; place-content: center; box-shadow: var(--panel); background: var(--cap-paint, none); }
+.kcap b { max-width: calc(var(--fw) - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: min(clamp(1rem, calc(var(--cap) * .36), 1.5rem), calc((var(--fw) - 24px) / (var(--long) * .56))); font-weight: 600; letter-spacing: .02em; line-height: 1.2; text-shadow: var(--namefx, none); }
+/* Lies over the name, so the whole plate can be pressed. The pencil only shows where it can't touch the name. */
+.krename { position: absolute; inset: 0; padding: 0; border: 0; background: none; color: inherit; container-type: size; }
+.krename svg { position: absolute; right: 12px; top: 50%; width: 15px; translate: 0 -50%; opacity: .4; }
+.krename:hover { background: #8888881f; } .krename:is(:hover, :focus-visible) svg { opacity: 1; }
+.krename.long svg { display: none; } @container (max-width: 125px) { .krename svg { display: none; } }
+.kniche { position: relative; margin-top: var(--post); height: var(--fh); background: #111213; box-shadow: 0 -1px 0 var(--led), 0 -5px 16px -3px var(--led); }
+/* A fridge is two doors (t, b) and one extra (x). Each style below only changes these. */
+.k { --split: 29%; --fr: 5px; --fcase: #0c0d0e; --hw: 4%; --ftop: calc(29% + 6px + 3.2%); --fright: 7%;
+  --door: linear-gradient(#ffffff40, #fff0 35%, #0000001f), linear-gradient(97deg, #a9acaf, #e9eaeb 20%, #cdd0d2 45%, #dfe1e2 70%, #999c9f); --bar: linear-gradient(90deg, #4b4e51, #f2f3f4 45%, #4b4e51); }
+.kcase { position: absolute; inset: 4px 4px 0; padding: 0; border: 0; background: var(--fcase); border-radius: calc(var(--fr) + 1px) calc(var(--fr) + 1px) 3px 3px; }
+.kcase::after { content: ""; position: absolute; inset: 100% 2% auto; height: 16px; background: linear-gradient(#000b, #0000); filter: blur(4px); }
+.kcase .t, .kcase .b { position: absolute; left: 2px; right: 2px; border-radius: var(--fr); background: linear-gradient(var(--tint, #fff0), var(--tint, #fff0)), var(--door); box-shadow: var(--edge, inset 0 1px #ffffffb0); }
+.kcase .t { top: 2px; height: var(--split); } .kcase .b { top: calc(var(--split) + 6px); bottom: 7px; }
+.kcase .t::before, .kcase .b::before { content: ""; position: absolute; left: 6%; width: var(--hw); min-width: 5px; border-radius: 9px; background: var(--bar); box-shadow: 4px 5px 8px #0006; }
+.kcase .t::before { top: 18%; bottom: 12%; } .kcase .b::before { top: 7%; height: 52%; }
+.kcase .x { position: absolute; display: none; }
+button.kcase:hover i { filter: brightness(1.06); }
+/* The freezer has its own button, lying over whichever door it is */
+.kice { position: absolute; inset: 4px 4px auto; height: calc(var(--split) + 3px); padding: 0; border: 0; border-radius: var(--fr); background: none; }
+[data-fridge=black] .kice { inset: calc(var(--split) + 8px) 4px 0; height: auto; } [data-fridge=white] .kice { inset: calc(66% + 8px) 4px 0; height: auto; }
+.kice:hover { background: #ffffff26; }
+
+[data-fridge=black] { --split: 52%; --fr: 2px; --fcase: #060607; --ftop: 4%; --fright: 5%; --edge: inset 0 1px #ffffff2e; --door: linear-gradient(90deg, #0000 calc(50% - 1.5px), #050506 0 calc(50% + 1.5px), #0000 0), linear-gradient(118deg, #ffffff1f 0 24%, #fff0 52%), linear-gradient(97deg, #3a3b3e, #55575b 30%, #434548 60%, #2f3033); }
+[data-fridge=black] .kcase :is(.t, .b)::before { inset: auto 0 0; width: auto; height: max(4px, 1.8%); border-radius: 0; background: linear-gradient(90deg, #0000 calc(50% - 1.5px), #050506 0 calc(50% + 1.5px), #0000 0), linear-gradient(#050506, #77797d); box-shadow: none; } [data-fridge=black] .kcase .b::before { inset: 0 0 auto; }
+[data-fridge=black] .x { display: block; left: 13%; top: 29%; width: 27%; height: 17%; border-radius: 2px; background: linear-gradient(#0000 78%, #2c2d30 0), linear-gradient(#0a0a0b, #1d1e20); box-shadow: 0 0 0 1px #77797d, inset 0 6px 10px #000; }
+[data-fridge=black] .x::before { content: ""; position: absolute; left: 28%; right: 28%; top: 6%; height: 16%; border-radius: 2px 2px 5px 5px; background: linear-gradient(90deg, #6c6e72, #f2f3f4 45%, #6c6e72); } [data-fridge=black] .x::after { content: ""; position: absolute; left: 34%; right: 34%; top: 30%; height: 40%; border: 1px solid #55575b; border-radius: 2px; }
+
+[data-fridge=red] { --fr: 10px; --fcase: #3a070c; --door: linear-gradient(#ffffff2b, #fff0 30%, #0000002e), linear-gradient(97deg, #86121c, #c62a35 20%, #a91c27 48%, #c12733 72%, #7a0f18); --bar: linear-gradient(90deg, #8d6420, #f7dd95 45%, #8a601d); --edge: inset 0 1px #ffffff66; }
+[data-fridge=red] .x { display: block; left: 40%; top: 3.5%; width: 40%; height: 22%; background: var(--t-wreath) center/contain no-repeat; filter: drop-shadow(2px 4px 4px #0007); }
+
+[data-fridge=neon] { --fr: 4px; --fcase: #08070f; --edge: inset 0 0 0 1.5px #ff62cb, inset 0 0 16px #ff62cb70; --door: linear-gradient(118deg, #ffffff26 0 17%, #fff0 17.5% 52%, #ffffff12 52.5% 61%, #fff0 61.5%), linear-gradient(#231f38, #121020); --bar: #d9c8ff; }
+[data-fridge=neon] .kcase :is(.t, .b)::before { box-shadow: 0 0 10px 2px #8f6bff; } 
+[data-fridge=neon] .x { display: grid; place-content: center; left: 38%; top: 7%; width: 48%; height: 15%; border-radius: 5px; background: linear-gradient(120deg, #6a3df0, #ff62cb); box-shadow: 0 0 14px #ff62cb80; font: 600 calc(var(--fw) * .1)/1 "Segoe UI", system-ui, sans-serif; color: #fff; } [data-fridge=neon] .x::before { content: "3°"; }
+
+[data-fridge=blush] { --fr: 14px; --fcase: #a5707d; --door: linear-gradient(#ffffff40, #fff0 35%, #0000000f), linear-gradient(97deg, #e3a5b3, #f8d2d9 22%, #efbcc7 55%, #f5cad3 75%, #d995a5); --bar: linear-gradient(90deg, #a8743f, #e7bd87 45%, #a06c39); --edge: inset 0 1px #ffffffb0; }
+
+[data-fridge=retro] { --fr: 22px; --fcase: #8f8468; --hw: 7%; --ftop: calc(29% + 6px + 7%); --fright: 9%; --edge: inset 0 2px #fff, inset 0 -7px 10px -4px #b39a63; --door: linear-gradient(#ffffff59, #fff0 30%, #00000012), linear-gradient(97deg, #dccba0, #fff7e2 22%, #f4e8c9 55%, #fbf0d5 75%, #cfbd8f); --bar: linear-gradient(90deg, #6f767a, #fff 40%, #70777b); }
+[data-fridge=retro] .kcase .t::before { top: 48%; bottom: 14%; } [data-fridge=retro] .kcase .b::before { top: 6%; height: 20%; }
+[data-fridge=retro] .x { display: block; left: 34%; width: 22%; top: 9%; height: 6%; background: linear-gradient(#f4f6f7 20%, #7d8387 0 26%, #0000 0 38%, #f4f6f7 0 58%, #7d8387 0 64%, #0000 0 76%, #f4f6f7 0 94%, #7d8387 0); border-radius: 3px; }
+
+[data-fridge=farm] { --fr: 3px; --fcase: #6b6350; --ftop: calc(29% + 6px + 6%); --fright: 11%; --edge: inset 0 0 0 calc(var(--fw) * .055) #f3ecdb, inset 0 0 0 calc(var(--fw) * .055 + 1px) #b9ad92, inset 2px 4px 5px calc(var(--fw) * .055) #0000002b; --door: linear-gradient(97deg, #e2d9c3, #f7f1e2 25%, #ece3cf 60%, #dcd2ba); --bar: linear-gradient(90deg, #7a4f2a, #c89058 45%, #744a26); }
+[data-fridge=farm] .kcase :is(.t, .b)::before { left: 1.5%; }
+
+[data-fridge=white] { --fr: 3px; --fcase: #85878a; --hw: 5%; --ftop: 6%; --fright: 4%; --door: linear-gradient(118deg, #fff 0 22%, #fff0 50%), linear-gradient(97deg, #dfe1e3, #f8f9f9 40%, #e6e8ea); --bar: linear-gradient(90deg, #8b8f93, #f4f5f6 45%, #8b8f93); --edge: inset 0 0 0 1px #ffffffb0; }
+[data-fridge=white] .kcase .t { height: 66%; right: calc(50% + 1.5px); } [data-fridge=white] .kcase .b { top: 2px; bottom: auto; height: 66%; left: calc(50% + 1.5px); }
+[data-fridge=white] .x { display: block; left: 2px; right: 2px; top: calc(66% + 6px); bottom: 7px; border-radius: var(--fr); background: linear-gradient(var(--tint, #fff0), var(--tint, #fff0)), var(--door); box-shadow: var(--edge); } [data-fridge=white] .x::before { content: ""; position: absolute; left: 14%; right: 14%; top: 9%; height: max(5px, 5%); border-radius: 9px; background: linear-gradient(#f4f5f6, #8b8f93); box-shadow: 1px 3px 5px #0004; }
+[data-fridge=white] .kcase :is(.t, .b)::before { left: auto; right: 8%; top: 38%; bottom: 8%; height: auto; box-shadow: 2px 4px 6px #0004; } [data-fridge=white] .kcase .b::before { right: auto; left: 8%; }
+.knotes { position: absolute; top: var(--ftop); right: var(--fright); max-width: 62%; display: grid; justify-items: end; gap: 6px; }
+.stickie { padding: 5px 8px 6px; border: 0; text-align: left; font-size: clamp(10.5px, var(--fw) * .05, 12.5px); line-height: 1.25; background: linear-gradient(#f8dc72, #fbe795); box-shadow: 1px 3px 5px #0005; rotate: -1.2deg; }
+.stickie + .stickie { rotate: 1.4deg; translate: -3px 0; }
+.stickie b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: 650; color: #3b2f05; } .stickie span { color: #5c4a0c; }
+.stickie.more { padding: 3px 8px; font-weight: 650; color: #5c4a0c; }
+.stickie.now { background: linear-gradient(#f59e92, #f9b9ae); } .stickie.now b { color: #4f0f0a; } .stickie.now span { color: #6b1711; font-weight: 600; }
+/* The opening, and the doors that swing away from it */
+.ktower, .kside { isolation: isolate; } .kniche.live { z-index: 1; } .kniche.live:not(.iced) > .knotes { visibility: hidden; }
+.khole { position: absolute; overflow: clip; background: #101113; }
+.khole::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: #101113e0; } /* dark until the door opens */
+.kleaves { position: absolute; perspective: 1500px; pointer-events: none; }
+.kleaf { position: absolute; transform-style: preserve-3d; } .k.in .kleaf { pointer-events: auto; cursor: pointer; }
+.kleaf > div { position: absolute; inset: 0; backface-visibility: hidden; } .kleaf > div > div { position: absolute; }
+.kface { overflow: hidden; border-radius: var(--fr); } .kstuck { transform: translateZ(1px); }
+/* Drawn at the size it has after the zoom, or it would be blurry */
+.kleaf > .kinner { inset: 0 auto auto 0; width: calc(100% / var(--k)); height: calc(100% / var(--k)); transform-origin: 0 0; transform: translateX(calc(100% * var(--k))) rotateY(180deg) scale(var(--k)); background: #e4e4e5; overflow: hidden; } .kinner svg { display: block; width: 100%; height: 100%; }
+/* A freezer door has no racks, just a panel inside its rubber seal */
+.kinner:empty { background: linear-gradient(100deg, #e9edf2, #fbfcfd 45%, #dde3ea); box-shadow: inset 0 0 0 5px #8f979f, inset 0 0 0 12px #d3d8de, inset 0 0 0 13px #aab1b9; }
+.kinner:empty::before, .kinner:empty::after { content: ""; position: absolute; inset: 9% 9% 53%; border-radius: 18px; background: linear-gradient(#d4dbe3, #f1f4f7 22%, #e6ebf0); box-shadow: inset 0 6px 14px #6f7c8c59, 0 2px 0 #fff; } .kinner:empty::after { inset: 53% 9% 9%; }
+.k.in { transform: var(--view); } .k.in .kleaf { transform: var(--wide); } .k.in .khole::after, .k.in::after { opacity: 0; } .k.in > .decor ~ .decor { visibility: hidden; }
+.k > .decor ~ .decor { transform-origin: var(--aim); }
+.kadd { position: absolute; inset: 4px 4px 0; border: 0; background: linear-gradient(#17181a, #232427); color: #d6d6d9; display: grid; place-content: center; justify-items: center; gap: 12px; font-size: .95rem; }
+.kadd::before { content: "+"; width: 50px; height: 50px; border: 1.5px solid #8b8d93; border-radius: 50%; display: grid; place-content: center; font-size: 1.7rem; font-weight: 300; line-height: 1; padding-bottom: 5px; }
+.kadd:hover { color: #fff; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+[data-look=marble] { --name: #f3ebdf; --wall: linear-gradient(#0000 40%, #0003), var(--t-plaster), linear-gradient(#c9c4ba, #aca69b); --wood: var(--t-grain), linear-gradient(#3d3731, #2b2622); --seam: #0a0908; --panel: inset 0 0 0 1px #0a0908, inset 0 1px 0 1px #ffffff14; --glow: #ffd9a0cc; --led: #ffdca8; --stone: var(--t-marble) center/620px, #eceae6; --floorbase: #d9d6d1; --floorart: linear-gradient(90deg, #6f6b6580 1.5px, #0000 0) 50% 0/230px 230px, linear-gradient(#6f6b6580 2.5px, #0000 0) 0 0/230px 230px, var(--t-marble) 0 0/560px; --shine: radial-gradient(60% 90% at 50% 0, #ffe0b01f, #0000); --mirror: .34; }
+[data-look=xmas] { --name: #43301f; --wall: radial-gradient(70% 60% at 50% 60%, #ffdf9f66, #0000), linear-gradient(#cdb796, #e0cba9); --wood: linear-gradient(#f1e8d8, #ddd0ba); --seam: #a8977c; --panel: inset 0 0 0 1px #b3a288, inset 0 0 0 8px #ece2d0, inset 1px 2px 0 9px #a8977c88, inset -1px -1px 0 9px #fff8; --glow: #ffcf7fcc; --led: #ffca7a; --stone: var(--t-marble) 30% 0/500px, #efe9df; --splash: linear-gradient(#cbb99c 1.5px, #0000 0) 0 0/38px 17px, linear-gradient(90deg, #cbb99c 1.5px, #0000 0) 0 0/38px 34px, #f0e7d7; --floorbase: #3a1f11; --floorart: linear-gradient(90deg, #1a0c06 2px, #0000 0) 50% 0/74px, linear-gradient(90deg, #0000 50%, #ffffff0d 0) 50% 0/148px, var(--t-grain) 0 0/400px 600px, #5e3319; --shine: radial-gradient(45% 100% at 50% 0, #ffb65a55, #0000); --mood: radial-gradient(90% 75% at 50% 45%, #ffbf5c14, #2a0f0040); --tint: #ffb65a1c; }
+[data-look=night] { --name: #ffe3f6; --namefx: 0 0 12px #ff5fc8; --wall: linear-gradient(#0e0c2b, #35205f 45%, #a8437f 85%, #f08a6b); --wood: linear-gradient(#1c1a28, #12111b); --seam: #000; --panel: inset 0 0 0 1px #000, inset 0 1px 0 1px #ffffff1f; --glow: #ff4fc455; --led: #ff62cb; --stone: linear-gradient(#2b2940, #1b1a29); --splash: linear-gradient(#0000, #0000); --floorbase: #14121f; --floorart: linear-gradient(90deg, #ff62cb22 2px, #0000 0) 50% 0/130px 130px, linear-gradient(#ff62cb22 2px, #0000 0) 0 0/130px 130px, #1d1a2d; --shine: radial-gradient(50% 100% at 50% 0, #ff62cb4d, #0000); --mirror: .3; --mood: linear-gradient(#5a35d822, #ff4fc41a); --tint: #7a4dff2b; }
+[data-look=night] .kup { visibility: hidden; } [data-look=night] .ksplash { background: none; }
+[data-look=blossom] { --name: #4a3221; --wall: linear-gradient(#fdf8f0, #f6e9dc); --wood: var(--t-grain), linear-gradient(#dcb88a, #c99f6e); --seam: #9a7347; --panel: inset 0 0 0 1px #a27a4c99, inset 0 1px 0 1px #ffffff55; --glow: #fff0cfcc; --led: #fff0cf; --stone: linear-gradient(#f5efe6, #e2d8ca); --splash: linear-gradient(#f7ebe4, #f3ddd8); --floorbase: #d9c08f; --floorart: linear-gradient(90deg, #6d5a34 5px, #0000 0) 50% 0/260px, repeating-linear-gradient(#0000 0 5px, #a98f5633 5px 6px), #dfc99a; --mood: radial-gradient(80% 70% at 70% 10%, #ffd9e533, #0000); }
+[data-look=diner] { --name: #fff3dc; --wall: linear-gradient(#f9efda, #f0dfbf); --wood: linear-gradient(100deg, #ffffff2e, #fff0 25%), linear-gradient(#c5252c, #97151d); --seam: #6b0b11; --panel: inset 0 0 0 2px #e9ecee, inset 0 0 0 3px #7d8387; --glow: #ffe9b8cc; --led: #fff1cf; --stone: linear-gradient(#f3f4f5, #aab0b4 45%, #e7eaec); --splash: conic-gradient(#f6ead0 25%, #e8d6b0 0 50%, #f6ead0 0 75%, #e8d6b0 0) 0 0/26px 26px; --floorbase: #eee; --floorart: conic-gradient(#191919 25%, #f4f1ea 0 50%, #191919 0 75%, #f4f1ea 0) 50% 0/130px 130px; --shine: linear-gradient(#fff0, #ffffff1f); --mirror: .16; }
+[data-look=garden] { --name: #f6f1df; --wall: linear-gradient(#dfeaf3, #f7f4e2 75%, #e9e6c8); --wood: var(--t-grain), linear-gradient(#76804f, #5d673c); --seam: #3f4727; --panel: inset 0 0 0 1px #3f4727, inset 0 0 0 7px #6d7748, inset 1px 2px 0 8px #3f472788, inset -1px -1px 0 8px #ffffff22; --glow: #fff6cfaa; --led: #fff3c4; --stone: var(--t-grain), linear-gradient(#c99d6b, #b18653); --splash: linear-gradient(#d9cfb6 2px, #0000 0) 0 0/44px 22px, linear-gradient(90deg, #d9cfb6 2px, #0000 0) 0 0/44px 44px, #f7f1e0; --floorbase: #b3603a; --floorart: linear-gradient(#e0c4a4 4px, #0000 0) 50% 0/105px 105px, linear-gradient(90deg, #e0c4a4 4px, #0000 0) 50% 0/105px 105px, var(--t-plaster), #c06a42; --shine: linear-gradient(115deg, #0000 30%, #fff5c433 31% 44%, #0000 45% 56%, #fff5c42e 57% 66%, #0000 67%); --mood: linear-gradient(115deg, #0000 30%, #fff8d824 31% 42%, #0000 43% 54%, #fff8d81f 55% 63%, #0000 64%); }
+[data-look=dark] { --name: #f2f2f3; --wall: linear-gradient(#38393d, #2c2d31); --wood: linear-gradient(#2f3034, #27282b); --seam: #101112; --panel: inset 0 0 0 1px #121314, inset 0 1px 0 1px #ffffff12; --glow: #ffdca366; --led: #ffe7c2; --stone: linear-gradient(#55565b, #3d3e42); --splash: linear-gradient(#3b3c41, #333438); --floorbase: #c9c6c1; --floorart: #cfccc7; --wash: .25; }
+[data-look=light] { --name: #2b2c30; --wall: linear-gradient(#fbfbfa, #eeedeb); --wood: linear-gradient(#ffffff, #f0efed); --seam: #cfcdc9; --panel: inset 0 0 0 1px #d3d1cd; --glow: #fff3dccc; --led: #ffe2b0; --stone: linear-gradient(#e3e1dd, #cbc8c3); --splash: linear-gradient(#f3f2ef, #e9e7e3); --floorbase: #d8c6ab; --floorart: linear-gradient(90deg, #b49d7a 2px, #0000 0) 50% 0/110px, var(--t-grain) 0 0/400px 600px, #dcc8a8; --wash: .3; }
+
+/* Picking a kitchen and a fridge */
+#looks { position: fixed; inset: auto 0 14px; margin: 0 auto; width: min(1120px, 100vw - 28px); box-sizing: border-box; border: 0; border-radius: 18px; padding: 12px 14px 14px; background: #fff; color: #1c1d20; box-shadow: 0 12px 40px #0008; z-index: 5; }
+#looks header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+#looks header button { border: 0; border-radius: 99px; padding: 8px 16px; font-weight: 600; } #looksDone { background: #1c1d20; color: #fff; }
+#looks [role=tab] { background: none; color: #5d5f66; } #looks [role=tab][aria-selected=true] { background: #ececef; color: #1c1d20; }
+#picks, #coolers { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; } #picks[hidden], #coolers[hidden] { display: none; }
+.pick { padding: 0; border: 0; background: none; text-align: center; font-size: .82rem; line-height: 1.3; color: #1c1d20; align-self: start; }
+.pick > span { position: relative; display: block; aspect-ratio: 3 / 2; border-radius: 10px; overflow: hidden; margin-bottom: 5px; box-shadow: 0 0 0 1px #0003; } #coolers .pick > span { aspect-ratio: 5 / 8; }
+.pick .k { inset: 0 auto auto 0; width: 900px; height: 600px; transform-origin: 0 0; transform: scale(var(--s, .14)); }
+#coolers .k { width: 240px; height: 384px; background: linear-gradient(#0003, #0000 30%), var(--wood); } #coolers .kcase { inset: 22px auto auto 38px; width: 164px; height: 349px; }
+.pick small { display: block; font-size: .92em; color: #5d5f66; font-weight: 400; }
+.pick[aria-pressed=true] > span { box-shadow: 0 0 0 2px #fff, 0 0 0 5px #1c1d20; } .pick[aria-pressed=true] { font-weight: 700; }
+@media (max-width: 1000px) { #picks { grid-template-columns: repeat(4, 1fr); } }
+@media (max-width: 640px) {
+  #picks, #coolers { gap: 8px; } #coolers { grid-template-columns: repeat(4, 1fr); } #coolers .pick > span { aspect-ratio: 3 / 4; } .pick { font-size: .72rem; } #looks { padding: 10px 10px 12px; } #looks [role=tab] { font-size: .92rem; padding: 8px 9px; }
+  .kadd { gap: 8px; }
+}

@@ -1,0 +1,14 @@
+# Tells Render (render.com) how to run this site. The AI key isn't here: Render asks for it and keeps it private.
+services:
+  - type: web
+    name: bestbefore
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: ANTHROPIC_API_KEY
+        sync: false

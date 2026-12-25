@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bestbefore</title>
+<meta name="description" content="A kitchen of fridges for the links, posts and videos you save, sorted by AI so they don't go off before you use them.">
+<link rel="stylesheet" href="/kitchen.css">
+<style>
+  :root { --ink: #1c1d20; --soft: #5d5f66; --inside: #ececef; --warn: #9c2b0c; font-family: "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; overflow: hidden; background: #26272a; }
+  h1, h2, h3, p { margin: 0; }
+  p, li, dd { line-height: 1.45; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 4px solid #0a6cff; outline-offset: 2px; }
+
+  /* Inside the fridge. It's drawn at its full on-screen size, then shrunk into the opening, so the zoom brings it to
+     exactly full size. Sizes (--sw, --sh, --row, --k) come from build(), and --bay and --u come from fillShelves(). */
+  #inside { position: absolute; inset: 0 auto auto 0; width: var(--sw); height: var(--sh); transform: scale(var(--k)); transform-origin: 0 0; color: var(--ink); }
+  #scene {
+    --wall: calc(var(--sw) * .07); --lip: calc(var(--sw) * .011); --top: calc(var(--sh) * .06);
+    position: relative; height: 100%; overflow: clip;
+    padding-top: var(--top); display: flex; flex-direction: column;
+    background: radial-gradient(60% 34% at 50% 0, #fff, #fff0),
+      repeating-linear-gradient(90deg, #81848414 0 2px, #0000 2px calc(var(--sw) * .043)), linear-gradient(#f6f7f7, #dadcdc 70%, #c2c4c5);
+  }
+  /* The side walls, then the ceiling with its lamp */
+  #scene::before {
+    content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #9fa1a1, #e3e4e4 var(--wall), #0000 var(--wall) calc(100% - var(--wall)), #dadbdb calc(100% - var(--wall)), #939595);
+    box-shadow: inset 0 0 calc(var(--sw) * .03) #4a4c4d66;
+  }
+  #scene::after {
+    content: ""; position: absolute; inset: 0 0 auto; height: var(--top); clip-path: polygon(0 0, 100% 0, calc(100% - var(--wall)) 100%, var(--wall) 100%);
+    background: radial-gradient(17% 26% at 50% 52%, #fff 88%, #fff0), radial-gradient(34% 90% at 50% 50%, #fffbe0, #fffbe000), linear-gradient(#b3b5b5, #dfe0e0);
+  }
+
+  .shelf { position: relative; flex: none; height: var(--bay); --deep: calc(var(--bay) * min(.3, .15 + .04 * var(--i))); }
+  /* Shadow under the shelf above */
+  .shelf:not(:first-child) { background: linear-gradient(#3639394d, #36393900 20%) 50% 0 / calc(100% - 2 * var(--wall)) 100% no-repeat; }
+  .shelf::before {
+    content: ""; position: absolute; inset: auto 0 var(--lip); height: var(--deep); clip-path: polygon(var(--wall) 0, calc(100% - var(--wall)) 0, 100% 100%, 0 100%);
+    background: linear-gradient(105deg, #fff0 30%, #ffffffa6 36% 44%, #fff0 50% 62%, #ffffff73 66% 69%, #fff0 74%), linear-gradient(#b4b7b7b3, #edeeeed9);
+  }
+  .shelf::after {
+    content: ""; position: absolute; inset: auto 0 0; height: var(--lip); background: linear-gradient(#fcfcfc, #bcc0c0 28%, #7c8282 62%, #dbdede);
+    box-shadow: 0 calc(var(--lip) * .6) calc(var(--lip) * 1.2) #2d303166;
+  }
+  /* Higher shelves go in front, so what's at the back of a shelf never covers the label above it */
+  .cells { position: absolute; z-index: calc(99 - var(--i)); inset: 0 calc(50% - var(--row) / 2); display: flex; }
+  .cell { position: relative; flex: var(--slots); min-width: 0; container-type: inline-size; }
+  .label { position: absolute; z-index: 1; left: 0; bottom: calc(var(--lip) / 2); translate: 0 50%; max-width: calc(100% - 8px); }
+  .label button {
+    display: flex; gap: .6em; max-width: 100%; padding: .25em .8em; border: 1px solid #a5a6a9; border-radius: 3px; background: #fff; box-shadow: 0 2px 4px #0005;
+    font-weight: 600; font-size: clamp(11px, var(--bay) * .066, 15px); line-height: 1.35; white-space: nowrap;
+  }
+  .label button:hover { text-decoration: underline; }
+  .label span { overflow: hidden; text-overflow: ellipsis; }
+  .label strong { flex: none; margin: -.25em -.8em -.25em 0; padding: .25em .6em; background: #252626; color: #fff; }
+  .label strong::after { content: " more"; }
+  @container (max-width: 160px) { .label strong::after { content: ""; } }
+  .tubs { position: absolute; z-index: 1; inset: auto 0 calc(var(--lip) + var(--deep) * .3); display: flex; gap: calc(var(--u) * 1.1); padding-left: var(--u); align-items: flex-end; }
+  .stack { display: grid; } .stack .tub:not(:last-child) { z-index: 1; margin-bottom: calc(var(--u) * -.4); }
+  /* What's waiting behind when a shelf is full */
+  .rear { z-index: 0; bottom: calc(var(--lip) + var(--deep) + var(--u) * 1.6); padding-left: calc(var(--u) * 7); filter: brightness(.84); }
+
+  /* Food containers. The drawing is an SVG and the words sit on its label. Sizes are in units (--u) that arrange() works out. */
+  .tub {
+    --food: #6d7280; --lid: #3f434c; position: relative; flex: none; height: calc(var(--u) * var(--tall)); aspect-ratio: var(--shape);
+    padding: 0; border: 0; background: none; text-align: left; font-size: max(11px, var(--u) * 1.5);
+  }
+  .carton { --tall: 17.4; --shape: 190 / 250; --food: #2f6fb5; }
+  .jar { --tall: 15.6; --shape: 190 / 220; --food: #c43d5b; --lid: #8f2540; }
+  .box { --tall: 9.6; --shape: 230 / 150; }
+  .turning { --food: #dc9f14; --lid: #a87404; }
+  .mouldy { --food: #7f8a35; --lid: #5d6722; }
+  .off { --food: #9c9e9e; --lid: #747676; }
+  .tub > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .tub::before { content: ""; position: absolute; inset: auto -9% -5% -5%; height: 15%; background: radial-gradient(closest-side, #23262799, #23262700); }
+  .words { position: absolute; display: flex; flex-direction: column; gap: .1em; overflow: hidden; container-type: size; }
+  .carton .words { inset: 34% 21% 22% 7%; }
+  .jar .words { inset: 38% 13% 16%; }
+  .box .words { inset: 31% 14% 9%; }
+  .words b { flex: none; overflow: hidden; overflow-wrap: anywhere; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  @container (max-height: 4.6em) { .words b { -webkit-line-clamp: 2; } }
+  @container (max-height: 3.4em) { .words b { -webkit-line-clamp: 1; } }
+  .words span { flex: none; margin-top: auto; font-size: .86em; line-height: 1.2; font-weight: 700; color: #484b4b; }
+  .mouldy .words span { color: var(--warn); }
+  .off b { text-decoration: line-through; }
+  .sticky {
+    position: absolute; right: 1%; top: -3%; padding: .4em .7em; rotate: 3deg; background: linear-gradient(#ffd84f, #ffe98f); box-shadow: 0 3px 5px #0005;
+    font-weight: 650; font-size: max(10px, var(--u) * 1.35); line-height: 1.2;
+  }
+  .tub:hover, .tub:focus-visible { translate: 0 -5%; }
+
+  .drawers { position: relative; flex: none; display: flex; gap: 1.5%; height: calc(var(--sh) * .17); margin-top: auto; padding: calc(var(--sh) * .014) calc(50% - var(--row) / 2) calc(var(--sh) * .016); }
+  .drawers::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#3a3d3e80, #7b7e7e59 30%, #9b9d9e); }
+  .drawer {
+    position: relative; flex: 1; min-width: 0; border: calc(var(--lip) * .3) solid #f9fafad9; border-radius: 6px 6px 16px 16px; font-weight: 600; font-size: clamp(13px, var(--bay) * .056, 24px); line-height: 1.2;
+    background: linear-gradient(100deg, #fff0 20%, #ffffff8c 30% 38%, #fff0 48%), linear-gradient(#f3f3f4d9, #c2c4c5d9); box-shadow: 0 6px 12px #2326274d, inset 0 -12px 24px #7d808080;
+  }
+  .drawer::before { content: ""; display: block; width: 46%; height: calc(var(--lip) * 1.1); margin: 0 auto .5em; border-radius: 99px; background: linear-gradient(#8b8e8f, #e5e6e6); }
+  .drawer:hover { translate: 0 4%; }
+
+  .paper { position: absolute; z-index: 100; left: 50%; top: 14%; width: min(var(--row), 420px); translate: -50% 0; padding: 18px; display: grid; gap: 10px; justify-items: center; text-align: center; background: #fffdf4; box-shadow: 0 5px 10px #0004; }
+  .paper h2 { font-size: 1.2rem; }
+
+  /* Inside the freezer: the same shelves, with frost creeping in from the edges, and no drawers */
+  .cold {
+    --frost: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1000 700' preserveAspectRatio='none'%3E%3Cfilter id='f' x='-.1' y='-.1' width='1.2' height='1.2'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03 .04' numOctaves='6' seed='8'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='190' xChannelSelector='R' yChannelSelector='G'/%3E%3CfeGaussianBlur stdDeviation='1.6'/%3E%3C/filter%3E%3Cg filter='url(%23f)' fill='%23fff' fill-rule='evenodd'%3E%3Cpath fill-opacity='.55' d='M-200-200H1200V900H-200ZM150 90Q500 30 850 90Q900 350 850 600Q500 660 150 600Q100 350 150 90Z'/%3E%3Cpath fill-opacity='.75' d='M-200-200H1200V900H-200ZM75 45Q500 0 925 45Q965 350 925 655Q500 700 75 655Q35 350 75 45Z'/%3E%3C/g%3E%3C/svg%3E");
+    --snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 900 60' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23fff'/%3E%3Cstop offset='.4' stop-color='%23f6f8fb'/%3E%3Cstop offset='1' stop-color='%23cdd6e2' stop-opacity='.7'/%3E%3C/linearGradient%3E%3Cpath fill='url(%23g)' d='M0 6Q60 0 130 5T300 4T450 7T640 2T790 6T900 6V21Q880 25 862 21L856 34L850 22Q790 28 742 21L735 50L727 22Q690 18 640 23L634 31L627 23Q560 27 505 20L500 38L494 21Q440 25 398 22L390 57L381 22Q330 18 286 24L281 33L275 23Q220 27 176 21L170 44L163 22Q110 18 74 23L68 32L62 22Q30 25 0 21Z'/%3E%3C/svg%3E");
+  }
+  .cold #scene { background: radial-gradient(60% 34% at 50% 0, #fff, #fff0), repeating-linear-gradient(90deg, #7d8ba012 0 2px, #0000 2px calc(var(--sw) * .043)), linear-gradient(#eef1f5, #d3dae3 75%, #bac4d1); }
+  .cold #scene::before { background: var(--frost) 0 0 / 100% 100%, linear-gradient(90deg, #97a1ae, #dfe5ec var(--wall), #0000 var(--wall) calc(100% - var(--wall)), #d8dfe7 calc(100% - var(--wall)), #8d98a6); }
+  .cold .shelf::after { height: calc(var(--lip) * 3); bottom: calc(var(--lip) * -2); background: var(--snow) 50% 0 / calc(var(--bay) * 3.6) 100%, linear-gradient(#f7f9fb, #aab5c3 70%, #e3e9f0) 0 0 / 100% calc(100% / 3) no-repeat; box-shadow: none; filter: drop-shadow(0 2px 3px #3d4a5c55); }
+  .cold .carton { --food: #7f97b8; } .cold .jar { --food: #b98795; --lid: #8f6975; } .cold .box { --food: #98a1b0; --lid: #747d8c; }
+
+  /* Buttons that float in front of you */
+  #tools { position: fixed; z-index: 4; inset: 16px 20px auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; pointer-events: none; }
+  #tools > * { pointer-events: auto; }
+  #tools .plain { padding: 10px 18px; border: 0; border-radius: 99px; background: #fff; box-shadow: 0 2px 10px #0003, 0 0 0 1px #00000014; }
+  #notice { order: 1; width: 100%; padding: 10px; border-radius: 10px; background: #fff; color: var(--warn); font-weight: 700; }
+
+  .add { display: grid; gap: 12px; }
+  textarea, #name { width: 100%; padding: 10px; border: 1.5px solid #8b8d93; border-radius: 10px; }
+  textarea { min-height: 96px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .main, .plain { border-radius: 10px; padding: 9px 16px; font-weight: 600; border: 1.5px solid var(--ink); }
+  .main { background: var(--ink); color: #fff; }
+  .plain { background: transparent; }
+  .main:disabled { opacity: .55; cursor: progress; }
+  .picture { position: relative; }
+  .picture input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+  .picture:focus-within { outline: 4px solid #0a6cff; outline-offset: 2px; }
+  .hint { font-size: .9rem; color: var(--soft); }
+  [role=status]:empty { display: none; }
+  .bad { color: var(--warn); font-weight: 700; }
+  #listItems { display: grid; gap: 8px; margin-top: 14px; }
+  #listItems .plain { display: flex; justify-content: space-between; gap: 14px; text-align: left; overflow-wrap: anywhere; }
+  #listItems .plain span { flex: none; font-weight: 400; }
+  #clear, #listRename { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 700; }
+
+  dialog { border: 0; border-radius: 20px; padding: 24px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); color: var(--ink); }
+  dialog::backdrop { background: #101113b3; }
+  dialog h2 { font-size: 1.45rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; padding-right: 44px; }
+  dialog h3 { font-size: 1rem; margin: 18px 0 4px; }
+  dialog ul { margin: 0; padding-left: 20px; }
+  dialog li a { display: block; font-size: .9rem; }
+  dialog .x { position: absolute; top: 16px; right: 16px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--inside); font-size: 1.2rem; }
+  dialog a { color: #0a4fb8; overflow-wrap: anywhere; }
+  .date { background: var(--inside); border-radius: 12px; padding: 12px; display: grid; gap: 8px; justify-items: start; margin-top: 14px; }
+  .date.check { background: #ffe9df; }
+  .date input, select { border: 1.5px solid #8b8d93; border-radius: 8px; padding: 6px 8px; background: #fff; max-width: 100%; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 14px 0 0; }
+  dt { font-weight: 700; } dd { margin: 0; overflow-wrap: anywhere; }
+  .actions { margin-top: 22px; }
+
+  @media (max-width: 640px) {
+    #tools { inset: 13px 12px auto; justify-content: space-between; }
+    #tools .plain { font-size: .92rem; padding: 10px 15px; }
+  }
+  @media (max-width: 350px) { #tools .plain { font-size: .76rem; padding: 10px 9px; } }
+  @media (prefers-reduced-motion: no-preference) {
+    .tub, .drawer { transition: translate .15s; }
+    .tub.new { animation: drop .5s; }
+    @keyframes drop { from { translate: 0 -40%; opacity: 0; } }
+  }
+</style>
+</head>
+<body>
+<h1 class="unseen">bestbefore</h1>
+<section id="kitchen" aria-label="Your kitchen"></section>
+
+<nav id="tools" aria-label="Kitchen">
+  <p id="notice" role="status"></p>
+  <button type="button" class="plain" id="shut" hidden>Close the fridge</button>
+  <button type="button" class="plain" id="paint">Change the kitchen</button>
+  <button type="button" class="plain" id="addTop">+ Put something in</button>
+</nav>
+
+<dialog id="looks" aria-label="Change the kitchen">
+  <header>
+    <div role="tablist">
+      <button type="button" role="tab" id="tabK" aria-controls="picks" aria-selected="true">Pick your kitchen</button>
+      <button type="button" role="tab" id="tabF" aria-controls="coolers" aria-selected="false">Pick your fridge</button>
+    </div>
+    <button type="button" id="looksDone">Done</button>
+  </header>
+  <div id="picks" role="tabpanel" aria-labelledby="tabK"></div>
+  <div id="coolers" role="tabpanel" aria-labelledby="tabF" hidden></div>
+</dialog>
+
+<!-- Drawings of the containers. --food and --lid are set by the styles above. -->
+<svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
+  <linearGradient id="round"><stop offset="0" stop-color="#191b1c" stop-opacity=".5"/><stop offset=".13" stop-color="#191b1c" stop-opacity=".1"/><stop offset=".22" stop-color="#fff" stop-opacity=".65"/><stop offset=".34" stop-color="#fff" stop-opacity="0"/><stop offset=".72" stop-color="#191b1c" stop-opacity=".05"/><stop offset="1" stop-color="#191b1c" stop-opacity=".5"/></linearGradient>
+  <linearGradient id="flat" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#191b1c" stop-opacity=".22"/></linearGradient>
+  <radialGradient id="fuzz"><stop offset="0" stop-color="#40592c"/><stop offset=".45" stop-color="#6d8a52"/><stop offset=".75" stop-color="#cfdcb8"/><stop offset="1" stop-color="#e9efdc" stop-opacity="0"/></radialGradient>
+</defs></svg>
+<template id="carton"><svg viewBox="0 0 190 250" aria-hidden="true">
+  <path d="M156 76 184 64V238L156 250Z" fill="#e1e2e2"/><path d="M6 76H156V250H6Z" fill="#fdfdfd"/>
+  <path d="M6 212Q44 194 82 208T156 202V250H6Z" fill="var(--food)"/><path d="M156 202 184 190V238L156 250Z" fill="var(--food)"/>
+  <path d="M6 76H156L170 32H20Z" fill="var(--food)"/><path d="M156 76 184 64 170 32Z" fill="var(--food)"/>
+  <path d="M20 9H170V32H20Z" fill="#f5f5f5" stroke="#abadae" stroke-width="1.5"/><path d="M20 27H170V32H20Z" fill="#191b1c" opacity=".2"/>
+  <path d="M6 76H156V250H6Z" fill="url(#flat)"/><path d="M6 76H156L170 32H20Z" fill="url(#flat)"/>
+  <path d="M156 76 170 32 184 64V238L156 250Z" fill="#191b1c" opacity=".24"/><path d="M156 76V250M6 76H156L170 32" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5"/>
+</svg></template>
+<template id="jar"><svg viewBox="0 0 190 220" aria-hidden="true">
+  <rect x="12" y="32" width="166" height="186" rx="30" fill="#edeeee" stroke="#a6a9a9" stroke-width="2"/>
+  <path d="M18 66H172V186Q172 212 146 212H44Q18 212 18 186Z" fill="var(--food)"/><ellipse cx="95" cy="66" rx="77" ry="8" fill="var(--food)"/><ellipse cx="95" cy="66" rx="77" ry="8" fill="#fff" opacity=".35"/>
+  <rect x="12" y="78" width="166" height="112" fill="#fffdf3"/>
+  <rect x="12" y="32" width="166" height="186" rx="30" fill="url(#round)" opacity=".75"/>
+  <path d="M24 10Q24 2 34 2H156Q166 2 166 10V38H24Z" fill="var(--lid)"/><path d="M24 10Q24 2 34 2H156Q166 2 166 10V38H24Z" fill="url(#round)"/><path d="M24 14H166M24 31H166" stroke="#191b1c" stroke-opacity=".25" stroke-width="2"/>
+</svg></template>
+<template id="box"><svg viewBox="0 0 230 150" aria-hidden="true">
+  <path d="M12 26H218L206 140Q205 148 196 148H34Q25 148 24 140Z" fill="#eff1f1"/><path d="M15 52H215L206 140Q205 148 196 148H34Q25 148 24 140Z" fill="var(--food)"/>
+  <path d="M12 26H218L206 140Q205 148 196 148H34Q25 148 24 140Z" fill="url(#round)" opacity=".5"/><rect x="28" y="45" width="174" height="92" rx="4" fill="#fffdf3"/>
+  <path d="M8 10 24 0H206L222 10Z" fill="var(--lid)"/><path d="M8 10 24 0H206L222 10Z" fill="#fff" opacity=".35"/><rect x="3" y="9" width="224" height="22" rx="7" fill="var(--lid)"/><rect x="3" y="9" width="224" height="22" rx="7" fill="url(#flat)"/>
+</svg></template>
+<template id="mould"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+  <g fill="url(#fuzz)"><circle cx="76" cy="86" r="13"/><circle cx="63" cy="92" r="8"/><circle cx="83" cy="70" r="6"/><circle cx="24" cy="92" r="8"/><circle cx="33" cy="96" r="4"/><circle cx="70" cy="75" r="4"/></g>
+</svg></template>
+<!-- The inside of an open door -->
+<template id="pencil"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 14l.8-3.6L11 2.2l2.8 2.8-8.2 8.2zM9.4 3.8l2.8 2.8"/></svg></template>
+<template id="doorInside"><svg viewBox="0 0 300 455" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="14" y="12" width="272" height="431" rx="12" fill="#f7f8f8" stroke="#c2c4c4" stroke-width="3"/>
+          <g><path d="M46 92V58Q46 48 52 42V22H66V42Q72 48 72 58V92Z" fill="#3f7d4c"/><rect x="50" y="16" width="18" height="9" rx="2" fill="#d8b23c"/><rect x="46" y="62" width="26" height="22" fill="#f3f0dc"/>
+            <path d="M92 92V52Q92 42 100 38V28H112V38Q120 42 120 52V92Z" fill="#c8372f"/><rect x="98" y="18" width="16" height="11" rx="2" fill="#fff" stroke="#cccdcd"/>
+            <path d="M140 92V56Q140 46 148 42V32H158V42Q166 46 166 56V92Z" fill="#e2b01f"/><path d="M149 32 153 16 157 32Z" fill="#b98a0c"/>
+            <g fill="#ecc9a4" stroke="#cda77f"><ellipse cx="196" cy="86" rx="11" ry="15"/><ellipse cx="220" cy="86" rx="11" ry="15"/><ellipse cx="244" cy="86" rx="11" ry="15"/></g></g>
+          <g><path d="M44 232V166L56 150H92L104 166V232Z" fill="#f08a2a"/><rect x="60" y="138" width="28" height="13" rx="3" fill="#fff" stroke="#cccdcd"/><rect x="44" y="180" width="60" height="34" fill="#fff6e4"/>
+            <rect x="128" y="172" width="34" height="60" rx="5" fill="#c0c1c1"/><rect x="128" y="184" width="34" height="30" fill="#2f7fc1"/><rect x="170" y="172" width="34" height="60" rx="5" fill="#c0c1c1"/><rect x="170" y="184" width="34" height="30" fill="#2f7fc1"/></g>
+          <g><path d="M190 378V288Q190 276 200 268V246H222V268Q232 276 232 288V378Z" fill="#c4c8c9"/><rect x="197" y="236" width="28" height="13" rx="3" fill="#2f7fc1"/><rect x="190" y="304" width="42" height="36" fill="#fff"/></g>
+          <g fill="#e4e6e6e6" stroke="#9ea1a2" stroke-width="2"><path d="M18 78H282L276 118H24Z"/><path d="M18 212H282L276 262H24Z"/><path d="M18 352H282L276 412H24Z"/></g>
+          <g fill="#fff"><path d="M18 76H282V82H18Z"/><path d="M18 210H282V216H18Z"/><path d="M18 350H282V356H18Z"/></g>
+        </svg></template>
+
+<dialog id="adder" aria-labelledby="adderTitle">
+  <button type="button" class="x" aria-label="Close">✕</button>
+  <form class="add" id="add">
+    <h2 id="adderTitle"><label for="text">Put something in</label></h2>
+    <textarea id="text" placeholder="Paste a link, a caption or any text" autofocus></textarea>
+    <p class="hint" id="pictureName">You can paste a screenshot here too. For Instagram reels, add the video saved on your device, or paste the caption.</p>
+    <p class="hint">An AI reads what you add, so leave out anything private.</p>
+    <div class="row">
+      <button class="main" id="send">Sort it</button>
+      <span class="plain picture">Add a picture or video<input type="file" id="picture" accept="image/*,video/*" aria-label="Add a picture or video"></span>
+    </div>
+    <p id="status" role="status"></p>
+  </form>
+  <button type="button" class="plain" id="clear">Remove the examples</button>
+</dialog>
+<dialog id="list" aria-labelledby="listTitle">
+  <button type="button" class="x" aria-label="Close">✕</button>
+  <h2 id="listTitle"></h2>
+  <div id="listItems"></div>
+  <button type="button" class="plain" id="listRename">Rename this shelf</button>
+</dialog>
+<dialog id="item" aria-labelledby="itemTitle"></dialog>
+<dialog id="namer" aria-labelledby="nameLabel">
+  <button type="button" class="x" aria-label="Close">✕</button>
+  <form class="add" id="nameForm">
+    <h2><label for="name" id="nameLabel"></label></h2>
+    <input id="name" autocomplete="off" required autofocus>
+    <p id="nameStatus" class="bad" role="status"></p>
+    <div class="row"><button class="main">Save the name</button></div>
+  </form>
+</dialog>
+
+<script type="module">
+import { addDays, arrange, calendarFile, daysBetween, daysLeft, eatFirst, firstDeadline, isDate, latestThaw, matchFridge, matchShelf, MAX_FRIDGES, stage, thaw } from "./rules.js";
+import { COOLERS, doors, el, LOOKS, MATCH, scene } from "./kitchen.js";
+
+const $ = (id) => document.getElementById(id);
+const STORE = "best-before"; // the old name, kept because changing it would empty saved fridges
+const now = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+let pictures = []; // one screenshot, or moments from a video
+
+function read(key, empty) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? empty;
+  } catch {
+    $("notice").textContent = "Your saved fridge couldn't be read.";
+    return empty;
+  }
+}
+function store(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    $("notice").textContent = "Your browser wouldn't save that. It will be gone when you close this page.";
+  }
+}
+
+// The kitchen: how it looks, the style of the fridges, and the fridges' names. Look and style never change each other.
+const home = { look: "marble", fridges: ["School", "AI", "Tech"], ...read(`${STORE}-kitchen`, {}) };
+// Older saves had a style for each kitchen, so keep the one that was showing.
+home.style ??= home.styles?.[home.look] ?? MATCH[home.look];
+delete home.styles;
+const saveHome = () => store(`${STORE}-kitchen`, home);
+let items = read(STORE, []);
+// Things saved before there were several fridges: skills go in School and the rest in Tech.
+for (const item of items) item.fridge = matchFridge(item.fridge ?? (item.kind === "skill" ? "School" : "Tech"), home.fridges);
+// Lists could only hold competitions at first.
+for (const item of items) if (item.competitions?.length) item.list ??= { title: "Competitions", find: "deadline", items: item.competitions };
+
+function save() {
+  thaw(items, now());
+  store(STORE, items);
+  render();
+}
+
+function say(message, bad = false) {
+  $("status").textContent = message;
+  $("status").classList.toggle("bad", bad);
+}
+
+const showDate = (date) => new Date(`${date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+
+function untilDue(item) {
+  const days = daysLeft(item, now());
+  return days < 0 ? "Too late" : ["Today", "Tomorrow"][days] ?? `${days} days left`;
+}
+
+function timeLeft(item) {
+  if (item.frozen) return daysBetween(now(), item.frozen) === 1 ? "Back tomorrow" : `Back ${new Date(`${item.frozen}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  if (item.deadline) return untilDue(item);
+  const age = daysBetween(item.saved, now());
+  return age <= 0 ? "Fresh today" : `${age} day${age === 1 ? "" : "s"} old`;
+}
+
+const inFridge = (name) => items.filter((item) => item.fridge === name);
+const shelfNames = (list) => [...new Set(list.map((item) => item.shelf))];
+
+const CONTAINER = { event: "carton", skill: "jar" };
+
+function tub(item, first) {
+  const warn = item.deadline?.warning && !item.frozen ? "?" : "";
+  const shape = CONTAINER[item.kind] ?? "box";
+  const state = item.frozen ? "frozen" : stage(item, now());
+  return el("button", { type: "button", className: `tub ${shape} ${state}`, id: `tub-${item.id}`, onclick: () => open(item) },
+    $(shape).content.cloneNode(true), state === "mouldy" && $("mould").content.cloneNode(true),
+    el("span", { className: "words" }, el("b", { textContent: item.title }), el("span", { textContent: timeLeft(item) + warn })),
+    first && el("span", { className: "sticky", textContent: "Eat first" }));
+}
+
+// Everything on screen that depends on what's saved.
+function render() {
+  fillNotes();
+  if (opened !== null) fillShelves();
+  if ($("list").open) fillList();
+  $("clear").hidden = !items.some((item) => item.example);
+}
+
+// The sticky notes on the closed doors: deadlines in the next week, soonest first, and things just back from the freezer.
+// Only something due today or tomorrow goes above those.
+function fillNotes() {
+  const most = parseFloat(kitchen().style.getPropertyValue("--fh")) < 240 ? 1 : 2; // small fridges only have room for one
+  for (const board of kitchen().querySelectorAll(".knotes")) {
+    const i = Number(board.dataset.fridge);
+    const days = (item) => daysLeft(item, now());
+    const soonDue = (item) => item.deadline && days(item) >= 0 && days(item) <= 7;
+    const rank = (item) => (item.back && !(soonDue(item) && days(item) < 2) ? 1.5 : days(item));
+    const soon = inFridge(home.fridges[i]).filter((item) => !item.done && !item.frozen && (item.back || soonDue(item))).sort((a, b) => rank(a) - rank(b));
+    board.replaceChildren(...soon.slice(0, most).map((item) => el("button", { type: "button", className: `stickie ${soonDue(item) && days(item) < 2 ? "now" : ""}`, onclick: () => open(item) },
+      el("b", { textContent: item.title }), el("span", { textContent: soonDue(item) ? timeLeft(item) + (item.deadline.warning ? "?" : "") : "It's back" }))));
+    if (soon.length > most) board.append(el("button", { type: "button", className: "stickie more", textContent: `+${soon.length - most} more`, onclick: () => openFridge(i) }));
+  }
+}
+
+function fillShelves() {
+  const today = now();
+  const name = home.fridges[opened];
+  const here = () => inFridge(name).filter((item) => !item.done && Boolean(item.frozen) === cold);
+  const fresh = here();
+  const eaten = inFridge(name).filter((item) => item.done);
+  const first = !cold && eatFirst(fresh, today);
+  const past = (item) => (cold ? daysBetween(today, item.frozen) : daysLeft(item, today) < 0 ? 1e6 : daysLeft(item, today));
+  const topics = Map.groupBy(fresh.sort((a, b) => (b === first) - (a === first) || past(a) - past(b)), (item) => item.shelf);
+
+  const { bay, unit, shelves } = arrange([...topics], innerHeight * (cold ? 0.89 : 0.77), row);
+  $("inside").style.setProperty("--bay", `${bay}px`);
+  $("inside").style.setProperty("--u", `${unit}px`);
+  $("shelves").replaceChildren(...shelves.map((cells, i) => {
+    const shelf = el("section", { className: "shelf" }, el("div", { className: "cells" }, ...cells.map(({ name: topic, all, shown, slots, hidden }) => {
+      const names = new Set(all.map((item) => item.shelf));
+      const shape = CONTAINER[shown[0]?.[0].kind];
+      const cell = el("div", { className: "cell" },
+        topic && el("h2", { className: "label" }, el("button", {
+          type: "button", title: names.size > 1 ? `See everything in ${topic}` : `See everything in ${topic}, or rename it`,
+          onclick: () => showList(topic, () => here().filter((item) => names.has(item.shelf)).sort((a, b) => past(a) - past(b)), {
+            // "The rest" is several shelves in one, so it has no name of its own.
+            rename: names.size === 1 && (() => renameShelf(name, [...names][0], (renamed) => { names.clear(); names.add(renamed); listed.title = renamed; })),
+          }),
+        }, el("span", { textContent: topic }), hidden && el("strong", { textContent: `+${hidden}` }))),
+        hidden && shape && el("div", { className: "tubs rear", ariaHidden: "true" }, ...Array.from({ length: Math.min(hidden, shown.length - 1) }, () => el("span", { className: `tub ${shape}` }, $(shape).content.cloneNode(true)))),
+        el("div", { className: "tubs" }, ...shown.map((place) => el("div", { className: "stack" }, ...place.map((item) => tub(item, item === first))))));
+      cell.style.setProperty("--slots", slots);
+      return cell;
+    })));
+    shelf.style.setProperty("--i", i);
+    return shelf;
+  }));
+  if (!fresh.length) {
+    const rest = inFridge(name).length - eaten.length; // on the other side of the freezer door
+    $("shelves").firstChild.append(el("div", { className: "paper" },
+      el("h2", { textContent: cold ? "Nothing frozen" : eaten.length ? "All eaten. Nice." : rest ? "Everything's in the freezer" : "Nothing in here yet" }),
+      el("p", { textContent: cold ? "Not ready for something? Open it and press “Freeze it”. It waits in here, then comes back with a note on the fridge door on the day you pick." : "Put in something you saved, and it gets sorted into the right fridge." }),
+      !items.length && el("button", { type: "button", className: "plain", textContent: "Fill the fridges with examples", onclick: addExamples }),
+      !cold && !eaten.length && !rest && home.fridges.length > 1 && el("button", { type: "button", className: "plain", textContent: "Take this fridge away", onclick: removeFridge })));
+  }
+  if (!cold) $("eatenDrawer").textContent = `Eaten (${eaten.length})`;
+}
+
+// The full list for one topic, or for everything eaten. It stays up to date while it's open.
+let listed;
+function showList(title, find, { empty = "Nothing here any more.", rename } = {}) {
+  listed = { title, find, empty };
+  $("listRename").hidden = !rename;
+  $("listRename").onclick = rename;
+  fillList();
+  $("list").showModal();
+}
+function fillList() {
+  const found = listed.find();
+  $("listTitle").textContent = listed.title;
+  $("listItems").replaceChildren(...(found.length
+    ? found.map((item) => el("button", { type: "button", className: "plain", onclick: () => open(item) }, el("b", { textContent: item.title }), !item.done && el("span", { textContent: timeLeft(item) })))
+    : [el("p", { textContent: listed.empty })]));
+}
+
+function calendar(item, thawing) {
+  const url = URL.createObjectURL(new Blob([calendarFile(item, thawing)], { type: "text/calendar" }));
+  el("a", { href: url, download: thawing ? "reminder.ics" : "deadline.ics" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+// The part of the pop-up about the freezer: when it comes back, or a choice of days.
+function freezer(item, change) {
+  const today = now(), latest = latestThaw(item, today);
+  const button = (textContent, onclick) => el("button", { type: "button", className: "plain", textContent, onclick });
+  const freeze = (date) => { item.frozen = date; change(); };
+  if (item.frozen) {
+    return el("div", { className: "date", id: "freezer" }, el("strong", { textContent: `In the freezer until ${showDate(item.frozen)}` }),
+      el("p", { textContent: `Then it comes back with a note on the ${item.fridge} fridge. For a reminder on your phone too, add it to your calendar.` }),
+      el("div", { className: "row" }, button("Add to calendar", () => calendar(item, true)), button("Take it out now", () => { item.saved = today; freeze(null); })));
+  }
+  if (latest <= today) {
+    return el("div", { className: "date check", id: "freezer" }, el("strong", { textContent: "This one can't wait" }), el("p", { textContent: `It's due ${untilDue(item).toLowerCase()}, so it has to stay in the fridge.` }));
+  }
+  const week = addDays(today, 7);
+  const input = el("input", { type: "date", id: "thaw", required: true, min: addDays(today, 1), max: latest, value: week < latest ? week : latest });
+  return el("div", { className: "date", id: "freezer" }, el("strong", { textContent: "When should it come back?" }),
+    el("div", { className: "row" }, ...[["Tomorrow", 1], ["In a week", 7], ["In a month", 30]].filter(([, days]) => addDays(today, days) <= latest).map(([name, days]) => button(name, () => freeze(addDays(today, days))))),
+    el("div", { className: "row" }, el("label", { htmlFor: "thaw", textContent: "Or on" }), input, button("Freeze until then", () => { if (input.reportValidity()) freeze(input.value); })),
+    latest < "9999" && el("p", { className: "hint", textContent: `${showDate(latest)} is the latest, the day before it's due.` }));
+}
+
+async function ask(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => { throw new Error("I can't reach the kitchen. Check your internet, then try again."); });
+  // A host shows its own page, not our answer, while a sleeping site starts.
+  const answer = await res.json().catch(() => { throw new Error("The kitchen is still waking up. Try again in a minute."); });
+  if (!res.ok) throw new Error(answer.error);
+  return answer;
+}
+
+// What a video or post lists, as bullet points, with a button to search the web for whatever it left out.
+const searching = new Set();
+function bullets(item) {
+  const { title, find, items: all } = item.list;
+  const missing = find === "deadline" ? "deadline" : "link";
+  const note = ({ link, deadline, searched, guess }) => {
+    if (deadline) return `: ${showDate(deadline.date)} (${deadline.warning ? "please check" : untilDue({ deadline }).toLowerCase()})`;
+    if (find === "deadline") return searched ? ": no open deadline found" : ": no deadline given";
+    if (guess) return ": probably ";
+    return find !== "nothing" && searched && !link && ": no link found";
+  };
+  const parts = [el("h3", { textContent: title }), el("ul", {}, ...all.map((one) => el("li", {},
+    ["names", "nothing"].includes(find) ? one.name : el("b", { textContent: one.name }), note(one), one.guess && el("b", { textContent: one.guess }),
+    one.link && el("a", { href: one.link, target: "_blank", rel: "noopener noreferrer", textContent: one.link.replace(/^https?:\/\/(www\.)?|\/$/g, "") }))))];
+  // Things that were never searched for go first. The server takes ten at a time.
+  const todo = find === "nothing" ? [] : all.filter((one) => !one[missing]).sort((a, b) => Boolean(a.searched) - Boolean(b.searched)).slice(0, 10);
+  const look = async () => {
+    searching.add(item);
+    open(item);
+    let problem = "";
+    try {
+      const { found } = await ask("/api/find", { want: find, about: item.title.slice(0, 80), names: todo.map(({ name }) => name.slice(0, 80)), today: now() });
+      found.forEach((one, i) => one && Object.assign(todo[i], { searched: true, link: one.link || todo[i].link, deadline: one.deadline ?? todo[i].deadline, guess: one.guess }));
+      const next = firstDeadline(all, now()), due = item.deadline?.date;
+      if (next && !(due >= now() && due <= next.date)) item.deadline = next;
+      save();
+      if (found.includes(null)) problem = "Some of them didn't work. Try again.";
+    } catch (error) {
+      problem = error.message;
+    }
+    searching.delete(item);
+    if (!$("item").open || $("find")?.value !== item.id) return; // you've moved on to something else
+    open(item);
+    if ($("findSays")) $("findSays").textContent = problem;
+    ($("find") ?? $("item").querySelector(".x")).focus();
+  };
+  if (find === "names") parts.push(el("p", { className: "hint", textContent: "It never says their names, so a search can only find the best match, which could be wrong. If the video shows the names, save the video and put that in instead." }));
+  if (todo.length) {
+    const busy = searching.has(item);
+    parts.push(el("div", { className: "row", style: "margin-top: 10px" }, el("button", { type: "button", className: "plain", id: "find", value: item.id, disabled: busy, textContent: `Find ${missing}s`, onclick: look }),
+      el("span", { id: "findSays", role: "status", textContent: busy ? "Searching the web…" : "" })));
+  }
+  return parts;
+}
+
+function open(item, freezing = false) {
+  const draft = !items.includes(item); // sorted, but waiting for your yes
+  if (item.back) { // you've seen it, so its note can come down
+    delete item.back;
+    save();
+  }
+  const box = $("item");
+  const change = () => { save(); open(item); };
+  const parts = [
+    el("button", { type: "button", className: "x", textContent: "✕", ariaLabel: "Close", onclick: () => box.close() }),
+    el("h2", { id: "itemTitle", textContent: item.title }),
+    !draft && el("p", { className: "hint", textContent: `In the ${item.fridge} ${item.frozen ? "freezer" : "fridge"}, on the ${item.shelf} shelf` }),
+    item.link && el("p", {}, el("a", { href: item.link, target: "_blank", rel: "noopener noreferrer", textContent: item.link })),
+    el("p", { textContent: item.summary, style: "margin-top: 10px" }),
+    item.cut && el("p", { className: "hint", textContent: "This page was very long, so only the first part was read." }),
+  ];
+
+  if (item.deadline || item.kind === "event") {
+    const { date = "", quote = "", warning = "", kind, name } = item.deadline ?? {};
+    const { other } = item;
+    const says = { signup: "Sign up by", end: "Ends" }[kind] ?? "Best before";
+    const input = el("input", { type: "date", value: date, id: "date" });
+    const keep = () => {
+      if (!isDate(input.value)) return input.focus();
+      item.deadline = { ...item.deadline, date: input.value, quote: input.value === date ? quote : "", warning: "" };
+      change();
+    };
+    parts.push(el("div", { className: `date ${warning || !date ? "check" : ""}` },
+      el("strong", { textContent: date ? `${says} ${showDate(date)} (${untilDue(item).toLowerCase()})` : "No deadline found" }),
+      quote && el("p", { textContent: `${name ? `For ${name}, it` : "It"} says: “${quote}”` }),
+      warning && el("p", { textContent: `${warning} Please check it.` }),
+      other && el("button", {
+        type: "button", className: "plain", id: "swap", textContent: `Use the ${other.kind === "end" ? "end" : "sign-up"} date: ${showDate(other.date)}`,
+        onclick: () => { [item.deadline, item.other] = [other, item.deadline]; change(); $("swap").focus(); },
+      }),
+      el("div", { className: "row" },
+        el("label", { htmlFor: "date", textContent: "Date" }), input,
+        el("button", { type: "button", className: "plain", textContent: warning ? "Date is right" : "Save date", onclick: keep }),
+        date && !draft && el("button", {
+          type: "button", className: "plain", textContent: "Add to calendar", onclick: () => calendar(item, false),
+        }))));
+  }
+
+  if (!draft && item.facts.length) parts.push(el("dl", {}, ...item.facts.flatMap(({ label, value }) => [el("dt", { textContent: label }), el("dd", { textContent: value })])));
+  if (item.list) parts.push(...bullets(item));
+  else if (!draft) parts.push(el("h3", { textContent: "Your 10-minute step" }), el("p", { textContent: item.firstStep }));
+  if (!draft && item.practice) {
+    parts.push(el("h3", { textContent: "Try it" }), el("p", { textContent: item.practice.question }),
+      el("details", {}, el("summary", { textContent: "Show the answer" }), el("p", { textContent: item.practice.answer }), el("p", { className: "hint", textContent: "Written by AI, so it can be wrong." })));
+  }
+
+  if (item.frozen || freezing) parts.push(freezer(item, change));
+
+  const NEW = "New shelf…";
+  const options = (id, names, chosen) => el("select", { id }, ...names.map((name) => el("option", { value: name, textContent: name, selected: name === chosen })));
+  const shelves = shelfNames(inFridge(item.fridge));
+  const known = shelves.includes(item.shelf);
+  const fridge = options("fridge", home.fridges, item.fridge);
+  const shelf = options("shelf", [...shelves, !known && item.shelf, NEW].filter(Boolean), item.shelf);
+  fridge.onchange = () => {
+    item.fridge = fridge.value;
+    item.shelf = matchShelf(item.shelf, shelfNames(inFridge(item.fridge).filter((other) => other !== item)));
+    change();
+    $("fridge").focus();
+  };
+  shelf.onchange = () => {
+    if (shelf.value !== NEW) { item.shelf = shelf.value; change(); return $("shelf").focus(); }
+    shelf.value = item.shelf;
+    askName("Name the new shelf", 30, (name) => { item.shelf = matchShelf(name, shelves); change(); });
+  };
+  const place = el("div", { className: `row ${draft ? "" : "actions"}` }, el("label", { htmlFor: "fridge", textContent: "Fridge" }), fridge, el("label", { htmlFor: "shelf", textContent: "Shelf" }), shelf);
+  if (draft) {
+    parts.push(
+      el("div", { className: "date", id: "where" },
+        el("strong", { textContent: `Put it in the ${item.fridge} fridge, on ${known ? "the" : "a new"} ${item.shelf} shelf?` }),
+        el("p", { className: "hint", textContent: "Not the right place? Pick another one." }), place),
+      el("div", { className: "row actions" },
+        el("button", {
+          type: "button", className: "main", textContent: "Put it in", autofocus: true,
+          onclick: () => {
+            items.push(item);
+            emptyForm();
+            change();
+            box.scrollTop = 0;
+            $(`tub-${item.id}`)?.classList.add("new"); // it can be behind "+3 more" on a busy shelf
+          },
+        }),
+        el("button", { type: "button", className: "plain", textContent: "Don't save it", onclick: () => { emptyForm(); box.close(); } })),
+    );
+  } else parts.push(
+    place,
+    el("div", { className: "row actions" },
+      el("button", { type: "button", className: "main", textContent: item.done ? "Put it back" : "Eaten, I did it", onclick: () => { item.done = !item.done; item.frozen = null; box.close(); save(); } }),
+      !item.done && !item.frozen && !freezing && el("button", { type: "button", className: "plain", textContent: "Freeze it", onclick: () => { open(item, true); $("freezer").scrollIntoView({ block: "nearest" }); $("freezer").querySelector("button")?.focus(); } }),
+      el("button", {
+        type: "button", className: "plain", textContent: "Throw it out",
+        onclick: () => {
+          if (!confirm(`Throw out “${item.title}”? You can't get it back.`)) return;
+          items = items.filter((other) => other !== item);
+          box.close();
+          save();
+        },
+      })),
+  );
+  box.replaceChildren(...parts.filter(Boolean));
+  if (!box.open) {
+    box.showModal();
+    box.scrollTop = 0; // a long list would otherwise start at the button below it
+  }
+}
+
+const unpack = (found) => ({ ...found, fridge: matchFridge(found.fridge, home.fridges), id: crypto.randomUUID(), saved: found.saved ?? now(), done: false });
+
+// What the AI gets to see of your fridges: your names, and a few titles so it knows what you use each shelf for.
+const contents = () => home.fridges.map((name) => {
+  const inside = inFridge(name);
+  return { name, shelves: shelfNames(inside).slice(0, 40).map((shelf) => ({ name: shelf, has: inside.filter((item) => item.shelf === shelf).slice(-3).map((item) => item.title.slice(0, 80)) })) };
+});
+
+function shrink(source, width, height, longest) {
+  const scale = Math.min(1, longest / Math.max(width, height));
+  const canvas = el("canvas", { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) });
+  canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
+  return { type: "image/jpeg", data: canvas.toDataURL("image/jpeg", 0.85).split(",")[1] };
+}
+
+// The AI can't watch video, so it gets still pictures spread evenly across it. The video itself never leaves this device.
+// shortcut: always 8 pictures, so words that flash by in a long video can be missed; take more (here and in server.js) if that happens
+async function moments(file) {
+  const video = el("video", { muted: true, playsInline: true, preload: "auto", src: URL.createObjectURL(file) });
+  const wait = (event) => new Promise((resolve, reject) => {
+    video.addEventListener(event, resolve, { once: true });
+    video.onerror = reject;
+    setTimeout(reject, 15_000);
+  });
+  try {
+    await wait("loadeddata");
+    if (!video.videoWidth) throw new Error("It only has sound.");
+    const stills = [];
+    for (let i = 0; i < 8; i++) {
+      video.currentTime = (video.duration * (i + 0.5)) / 8;
+      await wait("seeked");
+      stills.push(shrink(video, video.videoWidth, video.videoHeight, 1280));
+    }
+    return stills;
+  } finally {
+    URL.revokeObjectURL(video.src);
+  }
+}
+
+async function setPictures(file) {
+  if (!file || $("send").disabled) return;
+  const video = file.type.startsWith("video/");
+  $("send").disabled = true;
+  pictures = [];
+  $("pictureName").textContent = pictureHint;
+  if (video) say("Taking pictures from the video…");
+  try {
+    if (video) pictures = await moments(file);
+    else {
+      const bitmap = await createImageBitmap(file);
+      pictures = [shrink(bitmap, bitmap.width, bitmap.height, 1568)];
+    }
+    $("pictureName").textContent = `${video ? "Video" : "Picture"} ready: ${file.name}`;
+    say("");
+  } catch {
+    say(video ? "I can't open that video. Try an MP4, or add a screenshot of it." : "I can't open that picture. Try a normal screenshot.", true);
+  } finally {
+    $("send").disabled = false;
+  }
+}
+
+$("picture").onchange = (event) => {
+  setPictures(event.target.files[0]);
+  event.target.value = "";
+};
+$("add").onpaste = (event) => {
+  const file = [...event.clipboardData.files].find((f) => /^(image|video)\//.test(f.type));
+  if (!file) return;
+  event.preventDefault();
+  setPictures(file);
+};
+
+const pictureHint = $("pictureName").textContent;
+function emptyForm() {
+  $("text").value = "";
+  pictures = [];
+  $("pictureName").textContent = pictureHint;
+}
+$("add").onsubmit = async (event) => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if ($("send").disabled) return;
+  if (!text && !pictures.length) return say("Paste a link or some text, or add a picture or video first.", true);
+  const twin = items.find((item) => item.link && item.link === text);
+  if (twin) {
+    say("That's already in your fridge.");
+    return open(twin);
+  }
+  $("send").disabled = true;
+  say("Reading and sorting it…");
+  const slow = setTimeout(() => say("Still working. If the site was asleep, it takes about a minute to wake up."), 12_000);
+  try {
+    const found = await ask("/api/sort", { text, images: pictures, fridges: contents(), today: now() });
+    say("");
+    $("adder").close();
+    open(unpack(found)); // the form keeps what you typed until you've said yes or no
+  } catch (error) {
+    say(error.message, true);
+    if (!$("adder").open) $("adder").showModal();
+  } finally {
+    clearTimeout(slow);
+    $("send").disabled = false;
+  }
+};
+
+// Asks for a name. `done` returns a message when the name can't be used.
+let named;
+function askName(question, longest, done, value = "") {
+  named = done;
+  $("nameLabel").textContent = question;
+  $("nameStatus").textContent = "";
+  Object.assign($("name"), { value, maxLength: longest });
+  $("namer").showModal();
+  $("name").select();
+}
+$("nameForm").onsubmit = (event) => {
+  event.preventDefault();
+  const name = $("name").value.replace(/\s+/g, " ").trim();
+  const problem = name ? named(name) : "Type a name first.";
+  if (problem) $("nameStatus").textContent = problem;
+  else $("namer").close();
+};
+
+const add = () => $("adder").showModal();
+$("addTop").onclick = add;
+for (const id of ["adder", "list", "namer"]) $(id).querySelector(".x").onclick = () => $(id).close();
+$("clear").onclick = () => { items = items.filter((item) => !item.example); $("adder").close(); save(); };
+
+const kitchen = () => $("kitchen").firstElementChild;
+let opened = null; // which fridge you're inside
+let cold = false; // and whether it's the freezer part
+let leaves = []; // its doors
+let row = 0; // width for food on one shelf
+let moving = false;
+
+function draw() {
+  const bays = home.fridges.map((name, i) => {
+    const notes = el("div", { className: "knotes" });
+    notes.dataset.fridge = i;
+    return [name, el("button", { type: "button", className: "kcase", ariaLabel: `Open the ${name} fridge`, onclick: () => openFridge(i) }, ...doors()),
+      el("button", { type: "button", className: "kice", ariaLabel: `Open the ${name} freezer`, title: "Freezer", onclick: () => openFridge(i, true) }), notes];
+  });
+  if (bays.length < MAX_FRIDGES) bays.push(["", el("button", { type: "button", className: "kadd", textContent: "Add a fridge", onclick: () => nameFridge(home.fridges.length) })]);
+  $("kitchen").replaceChildren(scene(home.look, home.style, innerWidth, innerHeight, bays));
+  const plates = kitchen().querySelectorAll(":scope > .ktower .kcap");
+  home.fridges.forEach((name, i) => plates[i].append(el("button", { type: "button", className: `krename ${name.length > 9 ? "long" : ""}`, title: "Rename", ariaLabel: `Rename the ${name} fridge`, onclick: () => nameFridge(i) }, $("pencil").content.cloneNode(true))));
+  fillNotes();
+}
+
+// Names a new fridge, or renames one you have.
+function nameFridge(i) {
+  const old = home.fridges[i];
+  askName(old ? `Rename the ${old} fridge` : "Name the new fridge", 16, (name) => {
+    if (home.fridges.some((fridge, other) => other !== i && fridge.toLowerCase() === name.toLowerCase())) return "You already have a fridge with that name.";
+    for (const item of inFridge(old)) item.fridge = name;
+    home.fridges[i] = name;
+    save();
+    changeFridges();
+    setTimeout(() => kitchen().querySelectorAll(":scope > .ktower .krename")[i].focus()); // once the pop-up has closed
+  }, old);
+}
+
+function renameShelf(fridge, old, done) {
+  askName(`Rename the ${old} shelf`, 30, (name) => {
+    const shelves = shelfNames(inFridge(fridge)).filter((shelf) => shelf !== old);
+    if (shelves.includes(matchShelf(name, shelves))) return "This fridge already has a shelf with that name.";
+    for (const item of inFridge(fridge)) if (item.shelf === old) item.shelf = name;
+    done(name);
+    save();
+  }, old);
+}
+
+// Only offered when it's empty, so nothing can be lost.
+async function removeFridge() {
+  const i = opened;
+  await travel(false);
+  home.fridges.splice(i, 1);
+  changeFridges();
+}
+
+function changeFridges() {
+  saveHome();
+  $("picks").replaceChildren(); // the small pictures show the fridges too
+  draw();
+}
+
+// The shelves are really inside the fridge, so going in is one camera move with nothing swapped or faded.
+
+// Puts the inside and its doors into fridge `i`, and works out the zoom that makes the opening as tall as the screen.
+function build(i) {
+  const k = kitchen();
+  const niche = k.querySelectorAll(":scope > .ktower .kniche")[i];
+  const base = niche.getBoundingClientRect();
+  const spot = (part) => { const r = niche.querySelector(part).getBoundingClientRect(); return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }; };
+  const place = (node, { x, y, w, h }) => { Object.assign(node.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` }); return node; };
+  const top = spot(".t"), low = spot(".b");
+  // Which doors open, from left to right. `side` is 1 for a door that swings to the right and -1 for one that swings left.
+  // 0 is for a freezer drawer, whose front tips down.
+  const pair = (door) => [{ ...door, w: door.w / 2, side: -1 }, { ...door, x: door.x + door.w / 2, w: door.w / 2, side: 1 }];
+  const swing = (cold ? { white: [{ ...spot(".x"), side: 0 }], black: pair(low) } : { white: [{ ...top, side: -1 }, { ...low, side: 1 }], black: pair(top) })[k.dataset.fridge] ?? [{ ...(cold ? top : low), side: 1 }];
+  const last = swing.at(-1);
+  const hole = { x: swing[0].x, y: last.y, w: last.x + last.w - swing[0].x, h: last.h };
+  const zoom = innerHeight / hole.h, sw = hole.w * zoom;
+  row = Math.min(innerWidth, sw * 0.86) - 24;
+
+  const inside = el("main", { id: "inside", className: cold ? "cold" : "", ariaLabel: `Inside the ${home.fridges[i]} ${cold ? "freezer" : "fridge"}`, inert: true }, el("div", { id: "scene" }, el("div", { id: "shelves" }),
+    !cold && el("div", { className: "drawers" }, el("button", { type: "button", className: "drawer", textContent: "Put something in", onclick: add }),
+      el("button", { type: "button", className: "drawer", id: "eatenDrawer", onclick: () => showList("Eaten", () => inFridge(home.fridges[i]).filter((item) => item.done), { empty: "Nothing yet. Open something and press “Eaten, I did it”." }) }))));
+  for (const [name, value] of Object.entries({ sw: `${sw}px`, sh: `${innerHeight}px`, row: `${row}px`, k: 1 / zoom })) inside.style.setProperty(`--${name}`, value);
+
+  // Each door carries a copy of its piece of the closed fridge, so opening one changes nothing you could see before.
+  const copy = (part, door) => place(el("div", { inert: true }, niche.querySelector(part).cloneNode(true)), { x: -door.x, y: -door.y, w: base.width, h: base.height });
+  leaves = swing.map((door) => {
+    const leaf = place(el("div", { className: "kleaf", onclick: () => travel(false) }, el("div", { className: "kface" }, copy(".kcase", door)),
+      !cold && door === last && el("div", { className: "kstuck" }, copy(".knotes", door)), el("div", { className: "kinner" }, !cold && $("doorInside").content.cloneNode(true))), { ...door, x: door.x - hole.x, y: 0 });
+    leaf.style.transformOrigin = ["left", "bottom", "right"][door.side + 1];
+    leaf.style.setProperty("--k", 1 / zoom);
+    leaf.style.setProperty("--wide", door.side ? `rotateY(${115 * door.side}deg)` : "rotateX(-115deg)");
+    return leaf;
+  });
+  niche.append(place(el("div", { className: "khole" }, inside), hole), place(el("div", { className: "kleaves" }, ...leaves), hole));
+  niche.classList.add("live");
+  niche.classList.toggle("iced", cold);
+  for (const part of k.querySelectorAll(".krename, .kcase, .kice, .knotes, .kadd")) part.inert = true;
+  k.style.setProperty("--view", `translate(${(innerWidth - sw) / 2 - zoom * (base.left + hole.x)}px, ${-zoom * (base.top + hole.y)}px) scale(${zoom})`);
+  k.style.setProperty("--aim", `${base.left + hole.x + hole.w / 2}px ${base.top + hole.y + hole.h / 2}px`);
+  opened = i;
+  render();
+}
+
+function showTools() {
+  $("tools").hidden = moving;
+  $("shut").hidden = opened === null;
+  $("shut").textContent = `Close the ${cold ? "freezer" : "fridge"}`;
+  $("paint").hidden = opened !== null;
+}
+
+async function travel(opening) {
+  if (moving) return;
+  moving = true;
+  showTools();
+  $("looks").close();
+  const k = kitchen(), size = `${innerWidth}x${innerHeight}`, easing = "ease-in-out";
+  // The zoom plays even on devices with animations turned off, because opening a fridge makes no sense without it.
+  const view = k.style.getPropertyValue("--view"), past = "scale(1.8)";
+  const timing = { duration: 2400, direction: opening ? "normal" : "reverse", fill: "both" };
+  const moves = [
+    ...leaves.map((leaf) => { const wide = leaf.style.getPropertyValue("--wide"); return leaf.animate([{ transform: "none", easing }, { transform: wide, offset: 0.45 }, { transform: wide }], timing); }),
+    k.animate([{ transform: "none" }, { transform: "none", offset: 0.35, easing }, { transform: view }], timing),
+    k.animate([{ opacity: 1 }, { opacity: 1, offset: 0.35 }, { opacity: 0 }], { ...timing, pseudoElement: "::after" }),
+    k.querySelector(".khole").animate([{ opacity: 1 }, { opacity: 0, offset: 0.2 }, { opacity: 0 }], { ...timing, pseudoElement: "::after" }),
+    // Things standing in front of the fridges slide past the camera.
+    k.querySelectorAll(":scope > .decor")[1].animate([{ transform: "none", opacity: 1 }, { transform: "none", opacity: 1, offset: 0.35, easing: "ease-in" }, { transform: past, opacity: 0, offset: 0.75 }, { transform: past, opacity: 0 }], timing),
+  ];
+  k.classList.remove("in");
+  $("inside").inert = true;
+  await Promise.all(moves.map((move) => move.finished));
+  k.classList.toggle("in", opening);
+  $("inside").inert = !opening;
+  for (const move of moves) move.cancel();
+  moving = false;
+  if (opening) {
+    if (size !== `${innerWidth}x${innerHeight}`) redraw(); // the window changed size on the way
+  } else {
+    const i = opened;
+    opened = null;
+    draw();
+    kitchen().querySelectorAll(`:scope > .ktower ${cold ? ".kice" : ".kcase"}`)[i].focus();
+  }
+  showTools();
+  if (opening) $("shut").focus();
+}
+
+function openFridge(i, freezer = false) {
+  if (moving) return;
+  cold = freezer;
+  build(i);
+  travel(true);
+}
+$("shut").onclick = () => travel(false);
+
+function redraw() {
+  if (moving) return;
+  draw();
+  if (opened !== null) {
+    build(opened);
+    kitchen().classList.add("in");
+    $("inside").inert = false;
+  }
+  if ($("looks").open) drawPicker();
+}
+
+// Changing the kitchen and its fridges. Every option is a small drawing of the real thing.
+const fit = (list, wide) => $(list).style.setProperty("--s", ($(list).querySelector("span").clientWidth || 1) / wide);
+function card(id, name, on, art, choose) {
+  art.inert = true;
+  const button = el("button", { type: "button", className: "pick", onclick: choose }, el("span", { ariaHidden: "true" }, art), name);
+  button.setAttribute("aria-pressed", on);
+  button.dataset.id = id;
+  return button;
+}
+function choose(change) {
+  change();
+  saveHome();
+  draw();
+  drawPicker();
+}
+function drawPicker() {
+  if (!$("picks").children.length) {
+    const bays = () => [...home.fridges.map((name) => [name, el("div", { className: "kcase" }, ...doors())]), [""]].slice(0, MAX_FRIDGES);
+    $("picks").append(...LOOKS.map(([id, name]) => card(id, name, false, scene(id, home.style, 900, 600, bays(), true), () => choose(() => { home.look = id; }))));
+  }
+  for (const button of $("picks").children) {
+    button.setAttribute("aria-pressed", button.dataset.id === home.look);
+    button.querySelector(".k").dataset.fridge = home.style;
+  }
+  const focused = document.activeElement?.closest("#coolers .pick")?.dataset.id;
+  $("coolers").replaceChildren(...COOLERS.map(([id, name]) => {
+    const art = el("div", { className: "k", style: "--fw: 164px" }, el("div", { className: "kcase" }, ...doors()));
+    Object.assign(art.dataset, { look: home.look, fridge: id });
+    const button = card(id, name, id === home.style, art, () => choose(() => { home.style = id; }));
+    if (id === MATCH[home.look]) button.append(el("small", { textContent: "Made for this kitchen" }));
+    return button;
+  }));
+  if (focused) $("coolers").querySelector(`[data-id="${focused}"]`).focus();
+  fit($("coolers").hidden ? "picks" : "coolers", $("coolers").hidden ? 900 : 240);
+}
+function showTab(fridges) {
+  $("tabK").ariaSelected = String(!fridges);
+  $("tabF").ariaSelected = String(fridges);
+  $("picks").hidden = fridges;
+  $("coolers").hidden = !fridges;
+  drawPicker();
+}
+$("tabK").onclick = () => showTab(false);
+$("tabF").onclick = () => showTab(true);
+$("paint").onclick = () => {
+  if ($("looks").open) return $("looks").close();
+  $("looks").show();
+  drawPicker();
+};
+$("looksDone").onclick = () => $("looks").close();
+
+addEventListener("resize", redraw);
+draw();
+if (thaw(items, now())) save();
+else render();
+// A page left open overnight starts again when you come back to it, so the days are right and the freezer is checked.
+const started = now();
+addEventListener("visibilitychange", () => { if (!document.hidden && now() !== started && !document.querySelector("dialog[open]")) location.reload(); });
+
+// Made-up examples, so the fridges can be tried without using the AI.
+function addExamples() {
+  const day = (offset) => new Date(Date.parse(now()) + offset * 86_400_000).toISOString().slice(0, 10);
+  const due = (offset, kind) => ({ date: day(offset), quote: `Example date: ${day(offset)}`, warning: "", kind });
+  const base = { link: "", cut: false, deadline: null, practice: null, facts: [], example: true };
+  for (const item of [
+    { title: "Winter Build Weekend", fridge: "Tech", shelf: "Hackathons", kind: "event", summary: "A made-up online hackathon for students.", deadline: due(3, "signup"), other: due(5, "end"), facts: [{ label: "Who", value: "Students, teams of 1 to 4" }, { label: "Cost", value: "Free" }], firstStep: "Write your idea in one sentence and message two possible teammates." },
+    { title: "Green Ideas Challenge", fridge: "Tech", shelf: "Hackathons", kind: "event", summary: "A made-up contest for climate projects.", deadline: due(24), facts: [{ label: "Prize", value: "Mentoring" }], firstStep: "List three problems you see on your street." },
+    { title: "Squaring numbers that end in 5", fridge: "School", shelf: "Math skills", kind: "skill", saved: day(-9), summary: "Multiply the first part by one more than itself, then put 25 on the end.", practice: { question: "What is 65 squared?", answer: "6 × 7 = 42, then 25 on the end: 4225." }, firstStep: "Work out 35, 45 and 85 squared without a calculator." },
+    { title: "City Math Contest", fridge: "School", shelf: "Competitions", kind: "event", summary: "A made-up math contest for high schools.", deadline: due(1), facts: [{ label: "Who", value: "Grades 9 to 12" }], firstStep: "Ask your math teacher who signs people up." },
+    { title: "How chatbots pick the next word", fridge: "AI", shelf: "How AI works", kind: "skill", saved: day(-4), summary: "They guess one likely word at a time, using everything written so far.", practice: { question: "Why can a chatbot be wrong and still sound sure?", answer: "It picks likely words. It doesn't look up whether they're true." }, firstStep: "Ask a chatbot something you know well, and look for one mistake." },
+    { title: "Tiny chart library", fridge: "Tech", shelf: "Repos", kind: "tool", saved: day(-2), summary: "A made-up repo for drawing charts on a web page.", facts: [{ label: "Needs", value: "Basic JavaScript" }], firstStep: "Copy the first example from the README and run it." },
+  ]) items.push(unpack({ ...base, ...item }));
+  save();
+}
+</script>
+</body>
+</html>
